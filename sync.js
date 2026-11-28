@@ -623,6 +623,7 @@ function wipeFamilyData() {
   outbox = []; shadow = {}; unsaved = {}; for (const k of Object.keys(RECS)) delete RECS[k];
   SY.pings = []; SY.calToken = ''; SY.emails = {};
   writeJson(OUT_KEY, null); writeJson(SHADOW_KEY, null); writeJson(UNSAVED_KEY, null);
+  writeJson('djuu.callinks', null); if (typeof CALX !== 'undefined') { CALX.links = []; CALX.idx = null; CALX.at = 0; CALX.fam = ''; } // linked calendars (cal.js)
   saveLocal();
   if (typeof updateBell === 'function') updateBell();
 }
@@ -746,6 +747,8 @@ async function createFamily(myName, familyName, role) {
   await leaveEnded();
   const r = await api('POST', '/api/djuu/family', { myName, name: familyName, role: role || '', state: store.profile.state || 'DE-HH' });
   await enterFamily(r, myName, true);
+  // one calm tip in the Wir about a shared family calendar (cal.js calTipHtml, shown once)
+  store.prompted = store.prompted || {}; if (!store.prompted.calTip) { store.prompted.calTip = 1; saveLocal(); }
 }
 async function joinFamily(token, myName, role) {
   await leaveEnded();
@@ -871,17 +874,21 @@ const calUrl = () => {
 };
 
 // ---------- The "Wir" card ----------
-// the family calendar subscription (Wir › Einstellungen › Familienkalender)
+// the family calendar subscription (Wir › Einstellungen › Familienkalender): one button per calendar app, all with the
+// person's own secret address (Google gets the webcal address, Outlook the https one)
 function calHtml() {
   if (!auth?.family) return '';
   const hh = (store.profile.state || 'DE-HH') === 'DE-HH';
-  return SY.calToken ? `<p class="text">${tl('Eure Kalender-Einträge, Abholen und Bringen, Kita-Schließtage, Geburtstage und alle gemerkten Termine erscheinen automatisch in deinem Kalender.')}</p>
+  if (!SY.calToken) return `<p class="text">${tl('Abonniere eure gemerkten Termine in der Kalender-App deines Handys.')}</p><button type="button" class="btn" data-sycal="1">${svg('cal')}${tl('Familienkalender einrichten')}</button>`;
+  const webcal = calUrl(), https = webcal.replace(/^webcal:/, 'https:');
+  return `<p class="text">${tl('Eure Kalender-Einträge, Abholen und Bringen, Kita-Schließtage, Geburtstage und alle gemerkten Termine erscheinen automatisch in deinem Kalender.')}</p>
       ${hh ? `<label class="tgl"><span><b>${tl('Schulferien mitnehmen')}</b><small>${tl('Hamburger Schulferien als ganztägige Einträge')}</small></span><span class="tglr"><input type="checkbox" role="switch" data-calferien="1"${store.calFerien ? ' checked' : ''}></span></label>` : ''}
-      <div class="calmenu"><a class="btn" href="${esc(calUrl())}">${svg('cal')}${tl('iPhone, Mac, Outlook: abonnieren')}</a>
-      <a class="btn" href="https://calendar.google.com/calendar/r?cid=${encodeURIComponent(calUrl())}" target="_blank" rel="noopener">${svg('cal')}${tl('Google Kalender: abonnieren')}</a>
-      <button type="button" class="linkbtn" data-sycalcopy="1">${tl('Adresse kopieren')}</button> <button type="button" class="linkbtn" data-sycalrenew="1">${tl('Neue Adresse (alte wird ungültig)')}</button></div>
-      <p class="note">${tl('Kalender-Apps holen Änderungen meist alle paar Stunden. Das ist deine persönliche Adresse: Wer sie hat, sieht eure gemerkten Termine, also nicht weitergeben.')}</p>`
-    : `<p class="text">${tl('Abonniere eure gemerkten Termine in der Kalender-App deines Handys.')}</p><button type="button" class="btn" data-sycal="1">${svg('cal')}${tl('Familienkalender einrichten')}</button>`;
+      <div class="calmenu"><a class="btn" id="calSubGoogle" href="https://calendar.google.com/calendar/render?cid=${encodeURIComponent(webcal)}" target="_blank" rel="noopener">${svg('cal')}${tl('Zu Google Kalender hinzufügen')}</a>
+      <a class="btn" id="calSubApple" href="${esc(webcal)}">${svg('cal')}${tl('Zu Apple Kalender (iPhone, Mac)')}</a>
+      <a class="btn" id="calSubOutlook" href="https://outlook.live.com/calendar/0/addfromweb?url=${encodeURIComponent(https)}&amp;name=Djuu" target="_blank" rel="noopener">${svg('cal')}${tl('Zu Outlook')}</a>
+      <p class="calmenulinks"><button type="button" class="linkbtn" data-sycalcopy="1">${tl('Adresse kopieren')}</button> <button type="button" class="linkbtn" data-sycalrenew="1">${tl('Neue Adresse (alte wird ungültig)')}</button></p></div>
+      <p class="note">${tl('Google aktualisiert abonnierte Kalender nur alle paar Stunden (bis zu einem Tag). Apple und Outlook sind schneller. Für kurzfristige Änderungen schaut in Djuu oder nutzt die Mitteilungen.')}</p>
+      <p class="note">${tl('Das ist deine persönliche Adresse. Wer sie hat, sieht eure Termine, also bitte nicht weitergeben.')}</p>`;
 }
 
 // ---------- Interaction ----------

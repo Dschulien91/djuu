@@ -1,15 +1,24 @@
-/* Djuu family calendar (Wir › Kalender): own entries of the Wir, Bringen/Abholen with a weekly plan and "Ich übernehme",
-   Kita-Schließtage per child, birthdays from the children's birth dates (family group only: helpers never get birth dates),
-   and the school holidays as all-day rows (read from app.js, FAM_BREAKS).
+/* Djuu family calendar (Wir › Kalender), in the views of a usual calendar app: Terminübersicht (agenda, the default on
+   phones), Tag, 3 Tage, Woche (hour grids, the default on wide screens) and Monat; the last view and date are kept per device.
+   It shows the own entries of the Wir, Bringen/Abholen with a weekly plan and "Ich übernehme", Kita-Schließtage per child,
+   birthdays from the children's birth dates (family group only: helpers never get birth dates), the school holidays
+   (FAM_BREAKS, app.js), the saved Djuu events with real dates (store.savedOffers, read only, a tap opens the offer) and
+   linked calendars of the people (Google, Apple, Outlook: collection cal_links, read by the server, read only here).
+   The "Kalender" panel switches each of them on or off on this device.
    Entries live in store.cal and are synced like the lists (sync.js, collection cal_entries, access area "Kalender":
    'view' reads, 'edit' adds and changes). The calendar subscription (Einstellungen › Familienkalender) carries them too.
    One occurrence of a repeating entry can be changed or removed on its own ("Nur dieser Termin", e.changes, see sync.js).
    Calm: no pop-ups, no badges; reminders only as alarms in the subscribed calendar (and push, Einstellungen › Mitteilungen).
-   Loaded after looks.js. */
+   Loaded after looks.js and sync.js (readJson, writeJson, api, auth); wraps renderPanel (app.js) to follow each redraw. */
 'use strict'; // i18n-skip
 
 store.cal = Array.isArray(store.cal) ? store.cal : [];
-const CAL = { span: 8, edit: null, plan: null, series: null }; // screen state, not saved (series: the entry as stored, while one occurrence is edited)
+// screen state, not saved (series: the entry as stored, while one occurrence is edited); view and date are kept per device
+const CAL = { span: 8, edit: null, plan: null, series: null, view: 'agenda', date: '', menu: '', pick: '', scroll: null, link: null, ext: null, info: null, busy: false, swiped: 0, tipNow: false };
+// linked calendars as last read from the server: [{ id, member, scope, name, color, status, last_ok, last_error, updated, events }]
+const CALX = { links: [], at: 0, fam: '', loading: false, missing: false, idx: null };
+const CAL_VIEW_KEY = 'djuu.calview', CAL_LAYER_KEY = 'djuu.callayers', CAL_LINK_KEY = 'djuu.callinks';
+
 const CAL_KINDS = () => [['event', tl('Termin')], ['pickup', tl('Abholen')], ['dropoff', tl('Bringen')], ['closed', tl('Kita zu')]];
 const CAL_REPEATS = () => [['', tl('Einmal')], ['weekly', tl('Jede Woche')], ['biweekly', tl('Alle zwei Wochen')], ['monthly', tl('Jeden Monat')], ['yearly', tl('Jedes Jahr')]];
 const CAL_ALARMS = () => [['', tl('Keine Erinnerung')], ['PT15M', tl('15 Minuten vorher')], ['PT1H', tl('1 Stunde vorher')], ['P1D', tl('1 Tag vorher')]];
@@ -97,50 +106,207 @@ const timeText = e => e.from ? `${e.from}${e.to ? '–' + e.to : ''}` : tl('ganz
 // the people of an entry as small avatars in their colour
 const whoAvatars = ids => ids.map(id => members().find(m => m.id === id)).filter(Boolean).map(m => avatarHtml(m, 'xs')).join('');
 
-// ---------- Wir › Kalender: today and the next days ----------
+// ---------- What the calendar shows: the layers (Kalender panel, per device) ----------
+// family entries by kind, birthdays, school holidays, saved Djuu events and every linked calendar ('x:<id>'); all on at first
+const CAL_LAYERS = readJson(CAL_LAYER_KEY, {}) || {};
+const layerOn = key => CAL_LAYERS[key] !== false;
+const layerOf = e => (e.kind === 'closed' ? 'closed' : isRun(e) ? 'runs' : 'event');
+// birthdays are for the family group only (helpers never get birth dates, so they never see them)
+const calBdaySee = () => meAdult()?.grp !== 'helper';
+const calSavedSee = () => perm('saved') !== 'none';
+const hmOf = s => (isHm(s) ? +s.slice(0, 2) * 60 + +s.slice(3, 5) : null);
+const hmText = m => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
+const CAL_COLORS = () => [['#0E8F84', tl('Petrol')], ['#1C7ED6', tl('Blau')], ['#D6336C', tl('Rosa')], ['#CC6A00', tl('Orange')], ['#6B4EE6', tl('Violett')], ['#5F6B7A', tl('Grau')]];
+Object.assign(ICON, {
+  down: '<path d="M6 9l6 6 6-6"/>',
+  layers: '<path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/>',
+});
+
+// the saved Djuu events of one day (only offers with real dates, as the calendar export picks them)
+function calOffersOn(k) {
+  if (!layerOn('saved') || !calSavedSee()) return [];
+  const day = new Date(k + 'T00:00'), out = [];
+  for (const s of store.savedOffers || []) {
+    const o = OFFER_BY_ID.get(s.id);
+    if (!o || undated(o) || !occursOn(o, day)) continue;
+    const from = hmOf(o.time_from), to = hmOf(o.time_to);
+    const allDay = from == null || multiDay(o);
+    out.push({ src: 'offer', kind: 'saved', key: allDay ? 'o:' + o.id : 'o:' + o.id + ':' + k, allDay, from, to: from == null ? null : to > from ? to : Math.min(1440, from + 60), title: titleOf(o), place: o.venue || '', o });
+  }
+  return out;
+}
+// the occurrences of the linked calendars, by day (built once per load)
+function calExtIndex() {
+  if (CALX.idx) return CALX.idx;
+  const idx = new Map(), add = (k, it) => (idx.get(k) || idx.set(k, []).get(k)).push(it);
+  for (const l of CALX.links) {
+    (Array.isArray(l.events) ? l.events : []).forEach((ev, i) => {
+      if (!ev || typeof ev !== 'object') return;
+      const base = { src: 'ext', kind: 'ext', l, i, ev, title: String(ev.title || '') || tl('(ohne Titel)'), place: String(ev.loc || '') };
+      if (ev.allDay) {
+        if (!isYmd(ev.s) || !isYmd(ev.e)) return;
+        for (let d = dOf(ev.s), n = 0; kOf(d) <= ev.e && n < 62; d = addDays(d, 1), n++) add(kOf(d), { ...base, key: `x:${l.id}:${i}`, allDay: true });
+        return;
+      }
+      const s = +ev.s, e = Math.max(+ev.e || s, s);
+      if (!isFinite(s)) return;
+      const a = new Date(s), b = new Date(e > s ? e - 1 : e), long = e - s >= 864e5;
+      for (let d = new Date(a.getFullYear(), a.getMonth(), a.getDate(), 12), n = 0; kOf(d) <= kOf(b) && n < 62; d = addDays(d, 1), n++) {
+        const k = kOf(d), first = k === kOf(a), last = k === kOf(new Date(e));
+        add(k, { ...base, key: long ? `x:${l.id}:${i}` : `x:${l.id}:${i}:${k}`, allDay: long, from: first ? a.getHours() * 60 + a.getMinutes() : 0,
+          to: last ? Math.max(new Date(e).getHours() * 60 + new Date(e).getMinutes(), first ? a.getHours() * 60 + a.getMinutes() : 0) : 1440 });
+      }
+    });
+  }
+  return CALX.idx = idx;
+}
+// everything of one day for the views, with the layers applied: { src, kind, key, allDay, from, to (minutes), title, … }
+const CAL_MEMO = new Map();
+function calAll(k) {
+  if (CAL_MEMO.has(k)) return CAL_MEMO.get(k);
+  const out = [];
+  for (const it of dayItems(k)) {
+    if (it.type === 'ferien') { if (layerOn('ferien')) out.push({ ...it, src: 'ferien', kind: 'ferien', key: 'f:' + breakOn(k)[0], allDay: true }); continue; }
+    if (it.type === 'bday') { if (layerOn('bday') && calBdaySee()) out.push({ ...it, src: 'bday', kind: 'bday', key: `b:${it.kid.id}:${k}`, allDay: true, title: tl('{name} wird {age}', { name: it.kid.name || tl('Kind'), age: it.age }) }); continue; }
+    const e = it.e, o = it.o;
+    if (!layerOn(layerOf(e))) continue;
+    const from = e.kind === 'closed' ? null : hmOf(o.from), to = hmOf(o.to);
+    const span = e.kind === 'closed' || (!e.repeat && e.end);
+    out.push({ ...it, src: 'entry', kind: e.kind, key: span ? 'e:' + e.id : `e:${e.id}:${it.k0}`, allDay: from == null, from, to: from == null ? null : to > from ? to : Math.min(1440, from + 60), title: entryTitle(o, k), place: o.place || '' });
+  }
+  out.push(...calOffersOn(k));
+  for (const x of calExtIndex().get(k) || []) if (layerOn('x:' + x.l.id)) out.push(x);
+  const rank = it => (it.allDay ? (it.src === 'ferien' ? -3 : it.src === 'bday' ? -1 : -2) : it.from);
+  out.sort((a, b) => rank(a) - rank(b));
+  CAL_MEMO.set(k, out);
+  return out;
+}
+// the colour of a linked calendar (the kinds have theirs in styles.css): a piece of a style attribute, and the whole attribute
+const kindCss = it => (it.src === 'ext' ? `--c:${safeColor(it.l.color, '#0E8F84')};` : '');
+const kindStyle = it => (it.src === 'ext' ? ` style="${kindCss(it)}"` : '');
+// what a tap on an item does: own entries open (editors) or show (everyone else), saved events open the offer, linked ones show
+function itemAct(it, k) {
+  if (it.src === 'entry') return calEdit() ? ` data-calopen="${esc(it.e.id)}|${it.k0}"` : ` data-calinfo="${esc(it.e.id)}|${it.k0}|${k}"`;
+  if (it.src === 'offer') return ` data-offer="${esc(it.o.id)}"`;
+  if (it.src === 'ext') return ` data-calext="${esc(it.l.id)}|${it.i}"`;
+  return '';
+}
+const itemTime = it => (it.allDay ? tl('ganztags') : `${hmText(it.from)}${it.to > it.from ? '–' + hmText(it.to) : ''}`);
+
+// ---------- The views: Terminübersicht, Tag, 3 Tage, Woche, Monat ----------
+const CAL_VIEWS = () => [['agenda', tl('Terminübersicht'), tl('Übersicht')], ['day', tl('Tag'), tl('Tag')], ['3day', tl('3 Tage'), tl('3 Tage')], ['week', tl('Woche'), tl('Woche')], ['month', tl('Monat'), tl('Monat')]];
+(() => {
+  const v = readJson(CAL_VIEW_KEY, null) || {};
+  CAL.view = CAL_VIEWS().some(x => x[0] === v.view) ? v.view : (window.matchMedia && window.matchMedia('(min-width: 900px)').matches ? 'week' : 'agenda');
+  CAL.date = isYmd(v.date) ? v.date : kOf(today0());
+})();
+const calRemember = () => writeJson(CAL_VIEW_KEY, { view: CAL.view, date: CAL.date });
+const calGrid = () => ['day', '3day', 'week'].includes(CAL.view);
+// the days on screen in the hour grid (a week starts on Monday)
+function calDays() {
+  const d0 = dOf(CAL.date);
+  if (CAL.view === 'week') { const m = addDays(d0, -dayIdx(d0)); return Array.from({ length: 7 }, (_, i) => addDays(m, i)); }
+  return Array.from({ length: CAL.view === '3day' ? 3 : 1 }, (_, i) => addDays(d0, i));
+}
+const calPeriod = () => (calGrid() ? kOf(calDays()[0]) : CAL.view === 'month' ? CAL.date.slice(0, 7) : CAL.date);
+function calTitle() {
+  const ds = calGrid() ? calDays() : [dOf(CAL.date)], a = ds[0], b = ds[ds.length - 1];
+  const m = d => d.toLocaleDateString(LOCALE, { month: 'long' }), ms = d => d.toLocaleDateString(LOCALE, { month: 'short' });
+  if (a.getMonth() === b.getMonth()) return `${m(a)} ${a.getFullYear()}`;
+  return a.getFullYear() === b.getFullYear() ? `${ms(a)} – ${ms(b)} ${b.getFullYear()}` : `${ms(a)} ${a.getFullYear()} – ${ms(b)} ${b.getFullYear()}`;
+}
+const longDay = d => d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+function calShift(dir) {
+  const d = dOf(CAL.date);
+  if (CAL.view === 'month') {
+    const n = new Date(d.getFullYear(), d.getMonth() + dir, 1, 12), t = today0();
+    CAL.date = n.getFullYear() === t.getFullYear() && n.getMonth() === t.getMonth() ? kOf(t) : kOf(n);
+  } else CAL.date = kOf(addDays(d, dir * ({ day: 1, '3day': 3, week: 7, agenda: 7 })[CAL.view]));
+  CAL.menu = ''; calRemember(); renderPanel();
+}
+
 function calView() {
   if (!calSee()) return `${head(tl('Kalender'))}<div class="empty"><b>${tl('Der Kalender ist für dich nicht freigegeben.')}</b>${tl('Der Admin eures Wir kann ihn für dich freigeben.')}</div>`;
-  const t0 = today0(), days = [];
-  for (let i = 0; i < CAL.span; i++) { const d = addDays(t0, i), k = kOf(d); days.push([d, k, dayItems(k)]); }
-  const me = meId(), edit = calEdit();
-  const row = (it, k) => {
-    if (it.type === 'ferien') return `<li class="calrow allday ferien"><span class="caltime">${svg('star')}</span><span class="navtx"><b>${esc(it.title)}</b><small>${tl('Schulferien')}</small></span></li>`;
-    if (it.type === 'bday') return `<li class="calrow allday bday"><span class="caltime">${svg('heart')}</span><span class="navtx"><b>${esc(tl('{name} wird {age}', { name: it.kid.name || tl('Kind'), age: it.age }))}</b><small>${tl('Geburtstag')}</small></span>${whoAvatars([it.kid.id])}</li>`;
-    const e = it.e, o = it.o, k0 = it.k0, run = isRun(e), mine = it.who.includes(me);
-    const sub = [run ? (it.who.length ? (e.kind === 'pickup' ? tl('holt ab: {who}', { who: joinNames(nameList(it.who)) }) : tl('bringt: {who}', { who: joinNames(nameList(it.who)) })) : tl('Noch niemand eingetragen')) : '', o.place,
-      o.changed ? tl('nur dieses Mal geändert') : e.repeat ? CAL_REPEATS().find(r => r[0] === e.repeat)?.[1] : '', noteShort(o.note)].filter(Boolean).join(' · ');
-    const take = run && edit && !mine && k >= kOf(t0) ? `<button type="button" class="chip" data-caltake="${esc(e.id)}|${k0}">${tl('Ich übernehme')}</button>` : '';
-    const undo = run && edit && e.overrides?.[k0] === me ? `<button type="button" class="linkbtn" data-calgive="${esc(e.id)}|${k0}">${tl('Doch nicht')}</button>` : '';
-    const open = edit ? ` data-calopen="${esc(e.id)}|${k0}"` : '';
-    return `<li class="calrow${e.kind === 'closed' ? ' allday closed' : ''}${e.unsaved ? ' unsavedrow' : ''}"><button type="button" class="calmain"${open}${edit ? '' : ' disabled'}><span class="caltime">${e.kind === 'closed' ? svg('house') : esc(o.from || tl('ganztags'))}</span>
-      <span class="navtx"><b>${esc(entryTitle(o, k))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${whoAvatars(run ? it.who : (e.kind === 'closed' ? e.kids || [] : (o.who || []).concat(o.kids || [])))}</button>
-      ${take || undo ? `<div class="calacts">${take}${undo}</div>` : ''}${unsavedMark(e)}</li>`;
-  };
-  const sections = days.filter(([, k, items], i) => i === 0 || items.length).map(([d, k, items]) =>
-    `<div class="sec"><h4>${esc(dayHead(d))}</h4>${items.length ? `<ol class="card plist callist">${items.map(it => row(it, k)).join('')}</ol>` : `<p class="muted text">${tl('Heute ist nichts eingetragen.')}</p>`}</div>`).join('');
-  const any = days.some(([, , items]) => items.length);
-  const later = laterItems(days);
-  return `${head(tl('Kalender'), CAL.span === 8 ? tl('Heute und die nächsten 7 Tage') : tl('Die nächsten {n} Tage', { n: CAL.span }))}
+  CAL_MEMO.clear();
+  setTimeout(() => calLinksLoad(false), 0);
+  const body = CAL.view === 'agenda' ? calAgendaHtml() : CAL.view === 'month' ? calMonthHtml() : calGridHtml();
+  return `<div class="calpage v-${CAL.view}">${body.top}${body.main}
+    ${calEdit() ? `<button type="button" class="calfab" data-calnew="event" aria-label="${tl('Neuer Eintrag')}">${svg('plus')}</button>` : ''}</div>`;
+}
+// the head of every view: back, Heute, the view menu and the Kalender panel; below it the period with < >
+function calTopHtml(extra = '') {
+  const cur = CAL_VIEWS().find(v => v[0] === CAL.view);
+  const menu = CAL.menu === 'view' ? `<div class="calpop calviews" role="menu" aria-label="${tl('Ansicht')}">${CAL_VIEWS().map(([k, l]) => `<button type="button" role="menuitemradio" aria-checked="${k === CAL.view}" class="${k === CAL.view ? 'on' : ''}" data-calview="${k}">${k === CAL.view ? svg('check') : '<span class="i"></span>'}${l}</button>`).join('')}</div>` : '';
+  return `<div class="caltop">
+    <div class="calbar"><button type="button" class="round" data-back="1" aria-label="${tl('Zurück')}">${svg('back')}</button>
+      <h2>${tl('Kalender')}</h2>
+      <button type="button" class="chip" data-caltoday="1">${tl('Heute')}</button>
+      <button type="button" class="chip calviewbtn" data-calmenu="view" aria-haspopup="menu" aria-expanded="${CAL.menu === 'view'}" aria-label="${tl('Ansicht')}: ${esc(cur[1])}">${esc(cur[2])}${svg('down')}</button>
+      <button type="button" class="round" data-wir="calcals" aria-label="${tl('Kalender auswählen')}">${svg('layers')}</button></div>
+    ${menu}
+    <div class="calnav"><button type="button" class="round sm" data-calshift="-1" aria-label="${CAL.view === 'month' ? tl('Voriger Monat') : tl('Vorige Tage')}">${svg('back')}</button>
+      <button type="button" class="calmonth" data-calpick="1" aria-haspopup="dialog" aria-expanded="${CAL.menu === 'pick'}" aria-label="${tl('Datum wählen')}: ${esc(calTitle())}">${esc(calTitle())}${svg('down')}</button>
+      <button type="button" class="round sm" data-calshift="1" aria-label="${CAL.view === 'month' ? tl('Nächster Monat') : tl('Nächste Tage')}">${svg('next')}</button></div>
+    ${CAL.menu === 'pick' ? calPickerHtml() : ''}${extra}</div>`;
+}
+// the small month picker: a month with its days, < > for other months
+function calPickerHtml() {
+  const [y, m] = (CAL.pick || CAL.date.slice(0, 7)).split('-').map(Number), first = new Date(y, m - 1, 1, 12), start = addDays(first, -dayIdx(first)), t = kOf(today0());
+  const cells = Array.from({ length: 42 }, (_, i) => addDays(start, i)).map(d => {
+    const k = kOf(d);
+    return `<button type="button" class="${d.getMonth() !== m - 1 ? 'out' : ''}${k === t ? ' today' : ''}${k === CAL.date ? ' on' : ''}" data-calgo="${k}" aria-label="${esc(longDay(d))}">${d.getDate()}</button>`;
+  }).join('');
+  return `<div class="calpop calpick" role="dialog" aria-label="${tl('Datum wählen')}">
+    <div class="calpickhead"><button type="button" class="round sm" data-calpickm="-1" aria-label="${tl('Voriger Monat')}">${svg('back')}</button><b>${esc(first.toLocaleDateString(LOCALE, { month: 'long', year: 'numeric' }))}</b><button type="button" class="round sm" data-calpickm="1" aria-label="${tl('Nächster Monat')}">${svg('next')}</button></div>
+    <div class="calpickgrid">${I18N_DAYS.map(d => `<span>${esc(d)}</span>`).join('')}${cells}</div></div>`;
+}
+
+// ---- Terminübersicht: the days from the chosen one on (only days with something), then "Später" ----
+function calAgendaHtml() {
+  // midnight dates: dayHead() counts whole days from today ("Heute", "Morgen")
+  const t0 = new Date(CAL.date + 'T00:00'), today = kOf(today0()), days = [];
+  for (let i = 0; i < CAL.span; i++) { const d = addDays(t0, i), k = kOf(d); days.push([d, k, calAll(k)]); }
+  const sections = days.filter(([, , items], i) => i === 0 || items.length).map(([d, k, items]) =>
+    `<div class="sec"><h4>${esc(dayHead(d))}</h4>${items.length ? `<ol class="card plist callist">${items.map(it => calRow(it, k)).join('')}</ol>` : `<p class="muted text">${k === today ? tl('Heute ist nichts eingetragen.') : tl('Nichts eingetragen.')}</p>`}</div>`).join('');
+  const any = days.some(([, , items]) => items.length), later = laterItems(days);
+  return { top: calTopHtml(), main: `<div class="calswipe calagenda">
+    <p class="note calsub">${CAL.date === today ? (CAL.span === 8 ? tl('Heute und die nächsten 7 Tage') : tl('Die nächsten {n} Tage', { n: CAL.span })) : tl('Ab {date}', { date: dOf(CAL.date).toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'long' }) })}</p>
     ${sections}
     ${!any && !later.length && CAL.span > 8 ? `<div class="empty"><b>${tl('Noch nichts eingetragen.')}</b></div>` : ''}
     ${later.length ? `<div class="sec"><h4>${tl('Später')}<small>${tl('Die nächsten Einträge danach')}</small></h4><ol class="card plist callist">${later.map(laterRow).join('')}</ol></div>` : ''}
     ${CAL.span < 57 ? `<p class="center"><button type="button" class="linkbtn strong" data-calmore="1">${tl('Weitere 7 Tage')}</button></p>` : ''}
-    <p class="note">${tl('Termine, Abholen und Kita-Schließtage erscheinen auch im Familienkalender eurer Kalender-App (Einstellungen › Familienkalender).')}</p>
-    ${edit ? `<div class="stick"><button type="button" class="btn big primary" data-calnew="event">${svg('plus')}${tl('Eintrag')}</button><button type="button" class="btn" data-calplan="1">${svg('repeat')}${tl('Abholplan')}</button></div>` : ''}`;
+    ${calEdit() ? `<p class="center"><button type="button" class="btn" data-calplan="1">${svg('repeat')}${tl('Abholplan')}</button></p>` : ''}
+    <p class="note">${tl('Termine, Abholen und Kita-Schließtage erscheinen auch im Familienkalender eurer Kalender-App (Einstellungen › Familienkalender).')}</p></div>` };
 }
-
+// one row of a day list (Terminübersicht, and the chosen day under the month)
+function calRow(it, k) {
+  const kc = `kc k-${it.kind}`;
+  if (it.src === 'ferien') return `<li class="calrow allday ferien ${kc}"><span class="caltime">${svg('star')}</span><span class="navtx"><b>${esc(it.title)}</b><small>${tl('Schulferien')}</small></span></li>`;
+  if (it.src === 'bday') return `<li class="calrow allday bday ${kc}"><span class="caltime">${svg('heart')}</span><span class="navtx"><b>${esc(it.title)}</b><small>${tl('Geburtstag')}</small></span>${whoAvatars([it.kid.id])}</li>`;
+  if (it.src === 'offer') return `<li class="calrow ${kc}"><button type="button" class="calmain"${itemAct(it, k)}><span class="caltime">${esc(it.allDay ? tl('ganztags') : hmText(it.from))}</span>
+    <span class="navtx"><b>${esc(it.title)}</b><small>${esc([tl('Gemerkt'), it.place].filter(Boolean).join(' · '))}</small></span></button></li>`;
+  if (it.src === 'ext') return `<li class="calrow ${kc}"${kindStyle(it)}><button type="button" class="calmain"${itemAct(it, k)}><span class="caltime">${esc(it.allDay ? tl('ganztags') : hmText(it.from))}</span>
+    <span class="navtx"><b>${esc(it.title)}</b><small>${esc([tl('aus „{name}“', { name: it.l.name }), it.place].filter(Boolean).join(' · '))}</small></span></button></li>`;
+  const e = it.e, o = it.o, k0 = it.k0, run = isRun(e), me = meId(), edit = calEdit(), mine = it.who.includes(me);
+  const sub = [run ? (it.who.length ? (e.kind === 'pickup' ? tl('holt ab: {who}', { who: joinNames(nameList(it.who)) }) : tl('bringt: {who}', { who: joinNames(nameList(it.who)) })) : tl('Noch niemand eingetragen')) : '', o.place,
+    o.changed ? tl('nur dieses Mal geändert') : e.repeat ? CAL_REPEATS().find(r => r[0] === e.repeat)?.[1] : '', noteShort(o.note)].filter(Boolean).join(' · ');
+  const take = run && edit && !mine && k >= kOf(today0()) ? `<button type="button" class="chip" data-caltake="${esc(e.id)}|${k0}">${tl('Ich übernehme')}</button>` : '';
+  const undo = run && edit && e.overrides?.[k0] === me ? `<button type="button" class="linkbtn" data-calgive="${esc(e.id)}|${k0}">${tl('Doch nicht')}</button>` : '';
+  return `<li class="calrow${e.kind === 'closed' ? ' allday closed' : ''}${e.unsaved ? ' unsavedrow' : ''} ${kc}"><button type="button" class="calmain"${itemAct(it, k)}><span class="caltime">${e.kind === 'closed' ? svg('house') : esc(o.from || tl('ganztags'))}</span>
+    <span class="navtx"><b>${esc(entryTitle(o, k))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${whoAvatars(run ? it.who : (e.kind === 'closed' ? e.kids || [] : (o.who || []).concat(o.kids || [])))}</button>
+    ${take || undo ? `<div class="calacts">${take}${undo}</div>` : ''}${unsavedMark(e)}</li>`;
+}
 const noteShort = t => { const s = String(t || '').trim().replace(/\s+/g, ' '); return s.length > 60 ? s.slice(0, 59) + '…' : s; };
-// "Später": what comes after the days on screen (up to a year ahead), each entry or birthday once (a series that is already
-// on screen is not repeated), at most 8 rows
+// "Später": what comes after the days on screen (up to a year ahead), each family entry or birthday once (a series that is
+// already on screen is not repeated), at most 8 rows. Saved events and linked calendars stay out (they would crowd it).
 function laterItems(days) {
-  const shown = new Set(), out = [];
-  for (const [, , items] of days) for (const it of items) if (it.type === 'entry') shown.add(it.e.id);
-  const t0 = today0();
+  const shown = new Set(), out = [], t0 = dOf(CAL.date);
+  for (const [, , items] of days) for (const it of items) if (it.src === 'entry') shown.add(it.e.id);
   for (let i = CAL.span; i < 366 && out.length < 8; i++) {
     const k = kOf(addDays(t0, i));
-    for (const it of dayItems(k)) {
+    for (const it of calAll(k)) {
       if (out.length >= 8) break;
-      const key = it.type === 'entry' ? it.e.id : it.type === 'bday' ? 'bday:' + it.kid.id : '';
+      const key = it.src === 'entry' ? it.e.id : it.src === 'bday' ? 'bday:' + it.kid.id : '';
       if (!key || shown.has(key)) continue;
       shown.add(key); out.push({ ...it, k });
     }
@@ -149,11 +315,223 @@ function laterItems(days) {
 }
 function laterRow(it) {
   const d = dOf(it.k), day = d.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
-  if (it.type === 'bday') return `<li class="calrow allday bday"><span class="caltime">${svg('heart')}</span><span class="navtx"><b>${esc(tl('{name} wird {age}', { name: it.kid.name || tl('Kind'), age: it.age }))}</b><small>${esc(day)} · ${tl('Geburtstag')}</small></span>${whoAvatars([it.kid.id])}</li>`;
-  const e = it.e, o = it.o, run = isRun(e), edit = calEdit();
+  if (it.src === 'bday') return `<li class="calrow allday bday kc k-bday"><span class="caltime">${svg('heart')}</span><span class="navtx"><b>${esc(it.title)}</b><small>${esc(day)} · ${tl('Geburtstag')}</small></span>${whoAvatars([it.kid.id])}</li>`;
+  const e = it.e, o = it.o, run = isRun(e);
   const sub = [day, e.kind === 'closed' ? '' : o.from ? timeText(o) : tl('ganztags'), o.place, e.repeat && !o.changed ? CAL_REPEATS().find(r => r[0] === e.repeat)?.[1] : ''].filter(Boolean).join(' · ');
-  return `<li class="calrow${e.kind === 'closed' ? ' allday closed' : ''}"><button type="button" class="calmain"${edit ? ` data-calopen="${esc(e.id)}|${it.k0}"` : ' disabled'}><span class="caltime">${e.kind === 'closed' ? svg('house') : svg('cal')}</span>
+  return `<li class="calrow${e.kind === 'closed' ? ' allday closed' : ''} kc k-${e.kind}"><button type="button" class="calmain"${itemAct(it, it.k)}><span class="caltime">${e.kind === 'closed' ? svg('house') : svg('cal')}</span>
     <span class="navtx"><b>${esc(entryTitle(o, it.k))}</b><small>${esc(sub)}</small></span>${whoAvatars(run ? it.who : (e.kind === 'closed' ? e.kids || [] : (o.who || []).concat(o.kids || [])))}</button></li>`;
+}
+
+// ---- Tag, 3 Tage, Woche: all-day row on top, then the hours ----
+// side by side when entries overlap: [{ it, col, n }]
+function calLayout(items) {
+  const ev = items.map(it => ({ it, a: it.from, b: Math.max(it.to, it.from + 20) })).sort((p, q) => p.a - q.a || q.b - p.b), out = [];
+  let group = [], end = -1;
+  const flush = () => {
+    const cols = [];
+    for (const g of group) { let c = cols.findIndex(t => t <= g.a); if (c < 0) { c = cols.length; cols.push(0); } cols[c] = g.b; g.col = c; }
+    for (const g of group) { g.n = cols.length; out.push(g); }
+    group = [];
+  };
+  for (const g of ev) { if (group.length && g.a >= end) flush(); group.push(g); end = Math.max(end, g.b); }
+  if (group.length) flush();
+  return out;
+}
+// all-day items as bars across the days they cover, in at most 3 lanes (more: "+n" under that day)
+function calBarsHtml(days) {
+  const n = days.length, groups = [];
+  days.forEach((d, i) => {
+    for (const it of calAll(kOf(d)).filter(x => x.allDay)) {
+      const g = groups.find(x => x.it.key === it.key && x.end === i - 1);
+      if (g) g.end = i; else groups.push({ it, start: i, end: i, k: kOf(d) });
+    }
+  });
+  groups.sort((a, b) => a.start - b.start || (b.end - b.start) - (a.end - a.start));
+  const lanes = [], MAX = n === 1 ? 6 : 3, hidden = new Array(n).fill(0);
+  for (const g of groups) {
+    let l = lanes.findIndex(e => e < g.start);
+    if (l < 0) { l = lanes.length; lanes.push(-1); }
+    lanes[l] = g.end; g.lane = l;
+    if (l >= MAX) for (let i = g.start; i <= g.end; i++) hidden[i]++;
+  }
+  const bars = groups.filter(g => g.lane < MAX).map(g => {
+    const act = itemAct(g.it, g.k), tag = act ? 'button' : 'span';
+    return `<${tag}${act ? ' type="button"' : ''} class="cgbar k-${g.it.kind}"${act} style="${kindCss(g.it)}grid-column:${g.start + 1} / ${g.end + 2};grid-row:${g.lane + 1}"${act ? ` aria-label="${esc(g.it.title)}, ${tl('ganztags')}"` : ''}>${esc(g.it.title)}</${tag}>`;
+  }).join('');
+  const more = hidden.some(Boolean) ? hidden.map((h, i) => h ? `<button type="button" class="cgmore" style="grid-column:${i + 1};grid-row:${MAX + 1}" data-calday="${kOf(days[i])}">+${h}</button>` : '').join('') : '';
+  return bars || more ? `<div class="cgall calswipe"><span class="cggut"></span><div class="cgbars" style="--n:${n}">${bars}${more}</div></div>` : '';
+}
+function calGridHtml() {
+  const days = calDays(), n = days.length, today = kOf(today0()), edit = calEdit(), now = new Date(), nowMin = now.getHours() * 60 + now.getMinutes();
+  const headRow = `<div class="cghead calswipe" style="--n:${n}"><span class="cggut"></span>${days.map(d => { const k = kOf(d);
+    return `<button type="button" class="cgday${k === today ? ' today' : ''}" data-calday="${k}" aria-label="${esc(longDay(d))}"><small>${esc(WD[dayIdx(d)])}</small><b>${d.getDate()}</b></button>`; }).join('')}</div>`;
+  const hours = Array.from({ length: 23 }, (_, i) => `<span style="top:calc(var(--hh) * ${i + 1})">${hmText((i + 1) * 60)}</span>`).join('');
+  const cols = days.map(d => {
+    const k = kOf(d), timed = calAll(k).filter(x => !x.allDay);
+    const blocks = calLayout(timed).map(({ it, col, n: m }) => {
+      const dur = Math.max(it.to - it.from, 20), sub = [itemTime(it), it.src === 'entry' && isRun(it.e) ? joinNames(nameList(it.who)) : it.place].filter(Boolean).join(' · ');
+      return `<button type="button" class="cgev k-${it.kind}${dur < 45 ? ' short' : ''}${m >= 3 && n === 7 && !desktop() ? ' thin' : ''}"${itemAct(it, k)} style="${kindCss(it)}top:calc(var(--hh) * ${(it.from / 60).toFixed(3)});height:calc(var(--hh) * ${(dur / 60).toFixed(3)} - 2px);left:calc(${(100 * col / m).toFixed(2)}% + 1px);width:calc(${(100 / m).toFixed(2)}% - 2px)"
+        aria-label="${esc(it.title)}, ${esc(itemTime(it))}"><b>${esc(it.title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+    }).join('');
+    return `<div class="cgcol${k === today ? ' today' : ''}${edit ? ' canadd' : ''}" data-calslot="${k}">${blocks}${k === today ? `<i class="cgnow" style="top:calc(var(--hh) * ${(nowMin / 60).toFixed(3)})" aria-hidden="true"></i>` : ''}</div>`;
+  }).join('');
+  return { top: calTopHtml(headRow + calBarsHtml(days)), main: `<div class="cgbody calswipe" style="--n:${n}"><div class="cghours" aria-hidden="true">${hours}</div><div class="cgcols" style="--n:${n}">${cols}</div></div>` };
+}
+
+// ---- Monat: 6 × 7 days, short titles (dots when narrow); a tap shows that day's list below ----
+function calMonthHtml() {
+  const d0 = dOf(CAL.date), first = new Date(d0.getFullYear(), d0.getMonth(), 1, 12), start = addDays(first, -dayIdx(first)), today = kOf(today0());
+  const sel = CAL.date;
+  const cells = Array.from({ length: 42 }, (_, i) => addDays(start, i)).map(d => {
+    const k = kOf(d), items = calAll(k), out = d.getMonth() !== first.getMonth();
+    const titles = items.slice(0, 3).map(it => `<i class="k-${it.kind}"${kindStyle(it)}>${esc(it.title)}</i>`).join('') + (items.length > 3 ? `<i class="more">+${items.length - 3}</i>` : '');
+    const dots = items.slice(0, 4).map(it => `<i class="k-${it.kind}"${kindStyle(it)}></i>`).join('');
+    return `<button type="button" class="cm${out ? ' out' : ''}${k === today ? ' today' : ''}${k === sel ? ' sel' : ''}" data-calsel="${k}" aria-pressed="${k === sel}"
+      aria-label="${esc(longDay(d))}${items.length ? ', ' + esc(items.length === 1 ? tl('1 Eintrag') : tl('{n} Einträge', { n: items.length })) : ''}"><b>${d.getDate()}</b><span class="cmt">${titles}</span><span class="cmd">${dots}</span></button>`;
+  }).join('');
+  const items = calAll(sel);
+  return { top: calTopHtml(), main: `<div class="calswipe calmonthwrap"><div class="cmhead">${I18N_DAYS.map(x => `<span>${esc(x)}</span>`).join('')}</div><div class="cmgrid">${cells}</div></div>
+    <div class="sec"><h4>${esc(dayHead(new Date(sel + 'T00:00')))}<button type="button" class="linkbtn" data-calday="${sel}">${tl('Tag öffnen')}</button></h4>
+    ${items.length ? `<ol class="card plist callist">${items.map(it => calRow(it, sel)).join('')}</ol>` : `<p class="muted text">${tl('Nichts eingetragen.')}</p>`}</div>` };
+}
+
+// ---------- The "Kalender" panel: what is shown, linked calendars, Abholplan, subscription ----------
+function calCalsView() {
+  if (!calSee()) return calView();
+  setTimeout(() => calLinksLoad(false), 0);
+  const sw = (key, label, sub, kind, color) => `<label class="navrow switchrow"><span class="calsw k-${kind}"${color ? ` style="--c:${color}"` : ''} aria-hidden="true"></span><span class="navtx"><b>${label}</b>${sub ? `<small>${sub}</small>` : ''}</span>
+    <span class="tglr"><span class="tglbox"><input type="checkbox" role="switch" data-callayer="${esc(key)}" aria-label="${esc(label)}"${layerOn(key) ? ' checked' : ''}></span></span></label>`;
+  const me = meId(), names = id => memberById(id)?.name || '';
+  const linkRow = l => {
+    const mine = l.member === me, color = safeColor(l.color, '#0E8F84');
+    const sub = [mine ? (l.scope === 'wir' ? tl('Für alle im Wir') : tl('Nur für dich')) : tl('von {name}', { name: names(l.member) || tl('jemandem im Wir') }), calLinkState(l, mine)].filter(Boolean).join(' · ');
+    return `<div class="navrow switchrow callinkrow"><span class="calsw" style="--c:${color}" aria-hidden="true"></span><span class="navtx"><b>${esc(l.name)}</b><small>${esc(sub)}</small>
+      ${mine ? `<button type="button" class="linkbtn" data-callink="${esc(l.id)}">${tl('Bearbeiten')}</button>` : ''}</span>
+      <span class="tglr"><span class="tglbox"><input type="checkbox" role="switch" data-callayer="x:${esc(l.id)}" aria-label="${esc(l.name)}"${layerOn('x:' + l.id) ? ' checked' : ''}></span></span></div>`;
+  };
+  return `${head(tl('Kalender'), tl('Was im Kalender erscheint, nur auf diesem Gerät'))}
+    <div class="sec"><h4>${tl('Djuu')}</h4><div class="card navlist">
+      ${sw('event', tl('Termine'), '', 'event')}${sw('runs', tl('Bringen und Abholen'), '', 'pickup')}${sw('closed', tl('Kita zu'), '', 'closed')}
+      ${calBdaySee() ? sw('bday', tl('Geburtstage'), '', 'bday') : ''}${sw('ferien', tl('Schulferien'), '', 'ferien')}
+      ${calSavedSee() ? sw('saved', tl('Gemerkte Djuu-Termine'), tl('Nur Termine mit festem Datum'), 'saved') : ''}</div></div>
+    ${CALX.missing ? '' : `<div class="sec"><h4>${tl('Verbundene Kalender')}<small>${tl('Nur zum Ansehen')}</small></h4>
+      ${CALX.links.length ? `<div class="card navlist">${CALX.links.map(linkRow).join('')}</div>` : `<p class="muted text">${tl('Zeigt eure eigenen Kalender (Google, Apple, Outlook) hier mit an.')}</p>`}
+      ${CALX.links.filter(l => l.member === me).length < 5 ? `<button type="button" class="btn" data-callink="new">${svg('plus')}${tl('Kalender verbinden')}</button>` : `<p class="note">${tl('Du hast 5 Kalender verbunden, mehr geht nicht.')}</p>`}</div>`}
+    <div class="sec"><div class="card navlist">
+      ${calEdit() ? `<button type="button" class="navrow" data-calplan="1"><span class="navic">${svg('repeat')}</span><span class="navtx"><b>${tl('Abholplan')}</b><small>${tl('Wer an welchem Tag bringt und abholt')}</small></span>${svg('next')}</button>` : ''}
+      ${navRow('calsub', 'cal', tl('Familienkalender'), tl('In der Kalender-App abonnieren'))}</div></div>`;
+}
+// "zuletzt aktualisiert …", the reason of a failed read (owner only) and old copies
+function calLinkState(l, mine) {
+  const ok = l.last_ok ? new Date(String(l.last_ok).replace(' ', 'T')) : null;
+  const when = ok && !isNaN(ok) ? ok.toLocaleString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
+  const parts = [];
+  if (l.status === 'pending') parts.push(tl('wird gleich geladen'));
+  else if (when) parts.push(tl('zuletzt aktualisiert {when}', { when }));
+  if (ok && Date.now() - ok.getTime() > 3 * 864e5) parts.push(tl('seit über 3 Tagen nicht erreichbar, Djuu zeigt die zuletzt geladenen Termine'));
+  if (mine && l.status === 'error' && l.last_error) parts.push(tl(l.last_error));
+  else if (l.status === 'error' && !when) parts.push(tl('noch nicht geladen'));
+  return parts.join(' · ');
+}
+// the texts of the server for a failed read (djuu_cal_links.js), so the language files carry them
+const CAL_LINK_ERRORS = () => [tl('Bitte die Adresse des Kalenders einfügen.'), tl('Das ist keine Kalender-Adresse. Sie beginnt mit https:// oder webcal://.'),
+  tl('Bitte eine sichere Adresse verwenden (https:// oder webcal://).'), tl('Adressen mit IP-Nummern sind nicht erlaubt.'), tl('Adressen mit eigenem Port sind nicht erlaubt.'),
+  tl('Djuu kann Kalender von Google, Apple (iCloud), Outlook und Proton verbinden. Diese Adresse gehört zu keinem davon.'), tl('Testbetrieb: Der Server holt gerade keine Kalender.'),
+  tl('Der Kalender war nicht erreichbar. Djuu versucht es in 30 Minuten wieder.'), tl('Diese Kalender-Adresse gibt es nicht (mehr). Bitte im Kalender eine neue kopieren und hier ersetzen.'),
+  tl('Der Kalender ist nicht freigegeben. Bitte die Freigabe prüfen oder die Adresse neu kopieren.'), tl('Der Kalender-Server antwortet gerade nicht richtig. Djuu versucht es in 30 Minuten wieder.'),
+  tl('Der Kalender ist zu groß (mehr als 2 MB).'), tl('Unter dieser Adresse ist kein Kalender (keine iCal-Datei).')];
+
+// ---- Kalender verbinden / bearbeiten (owner only) ----
+function calLinkDraft(id) {
+  const l = id && CALX.links.find(x => x.id === id);
+  const used = new Set(CALX.links.map(x => x.color)), free = CAL_COLORS().find(([c]) => !used.has(c))?.[0] || CAL_COLORS()[0][0];
+  return l ? { id: l.id, name: l.name, color: safeColor(l.color, free), scope: l.scope === 'wir' ? 'wir' : 'me', url: '' } : { id: '', name: '', color: free, scope: calEdit() ? 'wir' : 'me', url: '' };
+}
+function calLinkView() {
+  const L = CAL.link;
+  if (!L) return calCalsView();
+  const x = L.id && CALX.links.find(l => l.id === L.id);
+  const how = (key, title, text) => `<details class="calhow"${!L.id && key === 'google' ? ' open' : ''}><summary>${title}</summary><p>${text}</p></details>`;
+  return `${head(L.id ? tl('Kalender bearbeiten') : tl('Kalender verbinden'), L.id ? '' : tl('Nur zum Ansehen in Djuu'))}
+    ${L.id ? '' : `<p class="text">${tl('Kopiere die geheime iCal-Adresse eines deiner Kalender und füge sie hier ein:')}</p>`}
+    <div class="card calhows">
+      ${how('google', 'Google', tl('Am Computer auf calendar.google.com: Einstellungen (Zahnrad) › links deinen Kalender wählen › „Kalender integrieren“ › „Privatadresse im iCal-Format“ kopieren.'))}
+      ${how('apple', 'Apple (iPhone, Mac)', tl('iPhone: Kalender-App › Kalender › (i) neben dem Kalender › „Öffentlicher Kalender“ einschalten › „Link teilen“ › „Kopieren“. Mac: Rechtsklick auf den Kalender › „Teilen“ › „Öffentlicher Kalender“.'))}
+      ${how('outlook', 'Outlook', tl('Outlook im Web: Einstellungen › Kalender › Freigegebene Kalender › „Kalender veröffentlichen“: Kalender und „Kann alle Details anzeigen“ wählen › „Veröffentlichen“ › den ICS-Link kopieren.'))}</div>
+    <div class="field"><label for="clUrl">${L.id ? tl('Neue Adresse') : tl('Adresse')} ${L.id ? `<small class="muted">${tl('freiwillig')}</small>` : ''}</label>
+      <input id="clUrl" type="url" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="1000" value="${esc(L.url)}" placeholder="${tl('https://… oder webcal://…')}">
+      ${L.id ? `<p class="note">${tl('Die gespeicherte Adresse bleibt geheim, auch für dich. Nur wenn du hier eine neue einfügst, wird sie ersetzt.')}</p>` : ''}</div>
+    <div class="field"><label for="clName">${tl('Name')}</label><input id="clName" maxlength="40" value="${esc(L.name)}" placeholder="${tl('z. B. Arbeit Papa')}"></div>
+    <div class="field"><label>${tl('Farbe')}</label><div class="fgrid calcolors">${CAL_COLORS().map(([c, n]) => `<button type="button" class="calswatch${L.color === c ? ' on' : ''}" style="--c:${c}" data-clcolor="${c}" aria-pressed="${L.color === c}" aria-label="${esc(n)}">${L.color === c ? svg('check') : ''}</button>`).join('')}</div></div>
+    <div class="field"><label>${tl('Wer sieht ihn?')}</label><div class="segs" role="tablist">${[['me', tl('Nur ich')], ['wir', tl('Alle im Wir')]].map(([s, l]) => `<button type="button" role="tab" aria-selected="${L.scope === s}" class="${L.scope === s ? 'on' : ''}" data-clscope="${s}"${s === 'wir' && !calEdit() ? ' disabled' : ''}>${l}</button>`).join('')}</div>
+      <p class="note">${L.scope === 'wir' ? tl('Alle im Wir, die den Kalender sehen dürfen, sehen die Termine (Titel, Zeit, Ort).') : calEdit() ? tl('Nur du siehst die Termine.') : tl('Nur du siehst die Termine. Mit allen teilen kann, wer den Kalender bearbeiten darf.')}</p></div>
+    ${x ? `<p class="note">${esc(calLinkState(x, true))}</p>` : ''}
+    <p class="note">${tl('Djuu liest den Kalender alle 30 Minuten und speichert nur Titel, Zeit und Ort der nächsten Monate. Die Adresse sieht niemand, auch du nicht.')}</p>
+    <div class="stick"><button type="button" class="btn big primary" data-clsave="1"${CAL.busy ? ' disabled' : ''}>${CAL.busy ? tl('Wird geladen …') : L.id ? tl('Speichern') : tl('Verbinden')}</button>
+      ${L.id ? `<button type="button" class="btn ghost" data-cldel="1"${CAL.busy ? ' disabled' : ''}>${tl('Trennen')}</button>` : ''}</div>`;
+}
+function calLinkRead() {
+  const L = CAL.link; if (!L) return;
+  if ($('#clName')) L.name = $('#clName').value.trim().slice(0, 40);
+  if ($('#clUrl')) L.url = $('#clUrl').value.trim();
+}
+async function calLinkSave() {
+  calLinkRead();
+  const L = CAL.link;
+  if (!L || CAL.busy) return;
+  if (!L.name) return toast(tl('Bitte gib dem Kalender einen Namen.'));
+  if (!L.id && !L.url) return toast(tl('Bitte die Adresse des Kalenders einfügen.'));
+  if (L.url && !/^(https|webcals?):\/\//i.test(L.url)) return toast(tl('Das ist keine Kalender-Adresse. Sie beginnt mit https:// oder webcal://.'));
+  const body = { name: L.name, color: L.color, scope: L.scope === 'wir' && calEdit() ? 'wir' : 'me', ...(L.url ? { set_url: L.url } : {}) };
+  CAL.busy = true; renderPanel();
+  try {
+    const rec = L.id ? await api('PATCH', `/api/collections/cal_links/records/${L.id}`, body)
+      : await api('POST', '/api/collections/cal_links/records', { ...body, family: auth.family, member: auth.member });
+    calLinkKeep(rec, !!L.url);
+    if (!L.id) CAL_LAYERS['x:' + rec.id] = true;
+    const n = Array.isArray(rec.events) ? rec.events.length : 0;
+    toast(!L.url ? tl('Gespeichert.') : rec.status === 'ok' ? tl('Verbunden. {n} Termine geladen.', { n }) : rec.status === 'pending' ? tl('Gespeichert. Djuu lädt den Kalender gleich.') : tl('Gespeichert, aber der Kalender konnte nicht geladen werden.'));
+    CAL.link = null; CAL.busy = false; back(); return;
+  } catch (e) {
+    toast(e.code === 'cal_url' ? tl(e.data?.message || 'Das ist keine Kalender-Adresse. Sie beginnt mit https:// oder webcal://.') : e.code === 'limit_reached' ? tl('Du hast 5 Kalender verbunden, mehr geht nicht.')
+      : e.status === 404 && !e.code ? tl('Das geht erst nach dem nächsten Update des Servers.') : accountError(e));
+  }
+  CAL.busy = false; renderPanel();
+}
+// a record as the API returns it into the kept list (events only when they came along)
+function calLinkKeep(rec, fresh) {
+  const i = CALX.links.findIndex(l => l.id === rec.id), old = i >= 0 ? CALX.links[i] : null;
+  const l = { id: rec.id, member: rec.member, scope: rec.scope, name: rec.name, color: rec.color, status: rec.status, last_ok: rec.last_ok, last_error: rec.last_error || '', updated: rec.updated,
+    events: Array.isArray(rec.events) && (fresh || rec.events.length) ? rec.events : old?.events || [] };
+  if (i >= 0) CALX.links[i] = l; else CALX.links.push(l);
+  CALX.idx = null; CALX.at = Date.now(); calLinksSave();
+}
+
+// ---- one entry of a linked calendar, one family entry for people who may only look ----
+function calExtView() {
+  const x = CAL.ext, l = x && CALX.links.find(y => y.id === x.id), ev = l && Array.isArray(l.events) ? l.events[x.i] : null;
+  if (!ev) return calView();
+  const day = s => dOf(s).toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
+  const t = d => d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
+  let when;
+  if (ev.allDay) when = ev.s === ev.e ? `${day(ev.s)} · ${tl('ganztags')}` : `${day(ev.s)} – ${day(ev.e)}`;
+  else { const a = new Date(+ev.s), b = new Date(+ev.e); when = kOf(a) === kOf(b) ? `${day(kOf(a))} · ${t(a)}${+ev.e > +ev.s ? '–' + t(b) : ''}` : `${day(kOf(a))} ${t(a)} – ${day(kOf(b))} ${t(b)}`; }
+  return `${head(esc(String(ev.title || '') || tl('(ohne Titel)')), esc(tl('aus „{name}“', { name: l.name })))}
+    <div class="card navlist"><div class="navrow static"><span class="navic">${svg('clock')}</span><span class="navtx"><b>${esc(when)}</b></span></div>
+      ${ev.loc ? `<div class="navrow static"><span class="navic">${svg('pin')}</span><span class="navtx"><b>${esc(ev.loc)}</b></span></div>` : ''}
+      <div class="navrow static"><span class="calsw" style="--c:${safeColor(l.color, '#0E8F84')}" aria-hidden="true"></span><span class="navtx"><b>${esc(tl('aus „{name}“', { name: l.name }))}</b><small>${esc(calLinkState(l, l.member === meId()))}</small></span></div></div>
+    <p class="note">${tl('Nur zum Ansehen. Ändern lässt sich der Termin im eigenen Kalender.')}</p>`;
+}
+function calInfoView() {
+  const x = CAL.info, e = x && store.cal.find(y => y.id === x.id);
+  if (!e) return calView();
+  const o = occOf(e, x.k0), run = isRun(e), who = run ? runWho(e, o, x.k0) : (o.who || []).concat(o.kids || []);
+  const d = dOf(x.k), range = e.kind === 'closed' || (!e.repeat && e.end) ? `${d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' })} – ${dOf(e.end || e.date).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' })}` : '';
+  const rows = [[svg('clock'), range || `${d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })} · ${e.kind === 'closed' ? tl('ganztags') : timeText(o)}`],
+    o.place ? [svg('pin'), o.place] : null, who.length ? [svg('user'), run ? (e.kind === 'pickup' ? tl('holt ab: {who}', { who: joinNames(nameList(who)) }) : tl('bringt: {who}', { who: joinNames(nameList(who)) })) : joinNames(nameList(who))] : null,
+    o.note ? [svg('info'), o.note] : null, e.repeat ? [svg('repeat'), CAL_REPEATS().find(r => r[0] === e.repeat)?.[1] || ''] : null].filter(Boolean);
+  return `${head(esc(entryTitle(o, x.k)))}<div class="card navlist">${rows.map(([ic, t]) => `<div class="navrow static"><span class="navic">${ic}</span><span class="navtx"><b>${esc(t)}</b></span></div>`).join('')}</div>
+    <p class="note">${tl('Nur zum Ansehen. Ändern kann, wer den Kalender bearbeiten darf.')}</p>`;
 }
 
 // ---------- One screen: Was, Wann, Wiederholen, Wer, Wo, Erinnerung ----------
@@ -170,8 +548,12 @@ function calEntryView() {
   // a repeating entry opened from one day: "Nur dieser Termin" (default) or "Alle Termine"
   const scope = D.occ ? `<div class="segs scope" role="tablist">${[['one', tl('Nur dieser Termin')], ['all', tl('Alle Termine')]].map(([s, l]) => `<button type="button" role="tab" aria-selected="${D.scope === s}" class="${D.scope === s ? 'on' : ''}" data-calscope="${s}">${l}</button>`).join('')}</div>
     <p class="note">${one ? tl('Ändert nur den Termin am {date}, die anderen bleiben, wie sie sind.', { date: occDay }) : tl('Ändern und Löschen gilt für alle Wiederholungen.')}</p>` : '';
+  // Bringen/Abholen on one day: take it over right here
+  const me = meId(), S = CAL.series, cur = one && run && S && calEdit() ? whoOn(S, D.occ) : null;
+  const take = !cur ? '' : !cur.includes(me) ? `<p class="center"><button type="button" class="chip" data-caltake="${esc(S.id)}|${D.occ}">${tl('Ich übernehme')}</button></p>`
+    : S.overrides?.[D.occ] === me ? `<p class="center"><button type="button" class="linkbtn" data-calgive="${esc(S.id)}|${D.occ}">${tl('Doch nicht')}</button></p>` : '';
   return `${head(D.id ? tl('Eintrag bearbeiten') : tl('Neuer Eintrag'), D.occ && one ? esc(occDay) : '')}
-    ${scope}
+    ${scope}${take}
     ${one ? '' : `<div class="segs" role="tablist">${CAL_KINDS().map(([k, l]) => `<button type="button" role="tab" aria-selected="${D.kind === k}" class="${D.kind === k ? 'on' : ''}" data-calkind="${k}">${l}</button>`).join('')}</div>`}
     ${run || closed ? `<div class="field"><label>${tl('Für wen')}</label>${kids.length ? chips(kids, D.kids, 'data-calkid') : `<p class="muted text">${tl('Noch keine Kinder eingetragen.')}</p>`}</div>` : ''}
     ${run || closed ? '' : `<div class="field"><label for="calTitle">${tl('Was')}</label><input id="calTitle" maxlength="80" value="${esc(D.title)}" placeholder="${tl('z. B. Elternabend')}"></div>`}
@@ -349,12 +731,133 @@ function birthdayNews() {
   }
 }
 
+// ---------- Linked calendars: read from the server when the calendar opens (read only, no outbox) ----------
+// The list first without the occurrences, then the occurrences only of links that changed since the kept copy.
+// The copy is kept on this device for offline use (its own key: it can be large; without room it stays in memory only).
+function calLinksSave() {
+  try { localStorage.setItem(CAL_LINK_KEY, JSON.stringify({ fam: auth?.family || '', links: CALX.links })); }
+  catch (e) { try { localStorage.removeItem(CAL_LINK_KEY); } catch (x) { /* storage blocked */ } }
+}
+(() => { const c = readJson(CAL_LINK_KEY, null); if (c && auth?.family && c.fam === auth.family && Array.isArray(c.links)) CALX.links = c.links; })();
+async function calLinksLoad(force) {
+  if (!signedIn() || !API || CALX.loading || CALX.missing || (!force && Date.now() - CALX.at < 60000)) return;
+  if (CALX.fam && CALX.fam !== auth.family) { CALX.links = []; CALX.idx = null; }
+  CALX.loading = true;
+  try {
+    const list = (await api('GET', '/api/collections/cal_links/records?perPage=50&sort=created&fields=id,member,scope,name,color,status,last_ok,last_error,updated'))?.items || [];
+    const old = new Map(CALX.links.map(l => [l.id, l])), next = [];
+    for (const r of list) {
+      const o = old.get(r.id);
+      if (o && o.updated === r.updated) { next.push({ ...o, ...r, last_error: r.last_error || '', events: o.events }); continue; }
+      const full = await api('GET', `/api/collections/cal_links/records/${r.id}?fields=id,events`);
+      next.push({ ...r, last_error: r.last_error || '', events: Array.isArray(full?.events) ? full.events : [] });
+    }
+    const changed = JSON.stringify(next.map(l => [l.id, l.updated, l.name, l.color, l.scope])) !== JSON.stringify(CALX.links.map(l => [l.id, l.updated, l.name, l.color, l.scope]));
+    CALX.links = next; CALX.fam = auth.family; CALX.at = Date.now(); CALX.idx = null;
+    calLinksSave();
+    if (changed && calOnScreen()) rerender();
+  } catch (e) {
+    if (e.status === 404 && !e.code) { CALX.missing = true; if (calOnScreen()) rerender(); } // a server without linked calendars yet
+    CALX.at = Date.now(); // offline or refused: the kept copy stays, try again in a minute
+  }
+  CALX.loading = false;
+}
+const calOnScreen = () => view().type === 'wir' && ['cal', 'calcals', 'callink', 'calext', 'calinfo'].includes(view().page);
+
+// ---------- After each render: wide panel on desktop, scroll position, the "now" line ----------
+// The hour grid starts at about 7:00; a redraw of the same period (sync, a toggle) keeps where it was scrolled to.
+const calRenderPanel0 = renderPanel;
+renderPanel = function () { const p = calRenderPanel0.apply(this, arguments); calAfterRender(); return p; };
+function calAfterRender() {
+  const v = view(), on = v.type === 'wir' && v.page === 'cal' && calSee(), body = $('#panelBody');
+  const wide = on && CAL.view !== 'agenda';
+  if (document.documentElement.classList.contains('calwide') !== wide) {
+    document.documentElement.classList.toggle('calwide', wide);
+    if (typeof map !== 'undefined' && map && map.invalidateSize) setTimeout(() => map.invalidateSize(), 80);
+  }
+  if (!on || !body) return;
+  const key = CAL.view + '|' + calPeriod();
+  if (CAL.scroll && CAL.scroll.key === key) body.scrollTop = CAL.scroll.top;
+  else if (calGrid()) {
+    const g = body.querySelector('.cgbody'), top = body.querySelector('.caltop');
+    if (g) {
+      const hh = parseFloat(getComputedStyle(g).getPropertyValue('--hh')) || 44;
+      body.scrollTop = Math.max(0, g.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop + 7 * hh - (top ? top.offsetHeight : 0) - 10);
+    }
+  }
+  CAL.scroll = { key, top: body.scrollTop };
+}
+document.addEventListener('scroll', e => { if (e.target && e.target.id === 'panelBody' && CAL.scroll && view().type === 'wir' && view().page === 'cal') CAL.scroll.top = e.target.scrollTop; }, true);
+setInterval(() => {
+  const n = document.querySelector('.cgnow'); if (!n) return;
+  const d = new Date(); n.style.top = `calc(var(--hh) * ${((d.getHours() * 60 + d.getMinutes()) / 60).toFixed(3)})`;
+}, 60000);
+
+// ---------- Swipe left/right for the next or previous period (pointer events; vertical scrolling stays the browser's) ----------
+let calSw = null;
+document.addEventListener('pointerdown', e => {
+  if (!e.isPrimary || e.button > 0 || !e.target.closest || !e.target.closest('.calswipe')) return;
+  calSw = { x: e.clientX, y: e.clientY, id: e.pointerId, h: false };
+}, { passive: true });
+document.addEventListener('pointermove', e => {
+  if (!calSw || e.pointerId !== calSw.id) return;
+  const dx = e.clientX - calSw.x, dy = e.clientY - calSw.y;
+  if (!calSw.h && !calSw.v && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.5) calSw.h = true;
+  if (!calSw.h && Math.abs(dy) > 14) calSw.v = true; // a vertical scroll: no swipe
+}, { passive: true });
+document.addEventListener('pointerup', e => {
+  if (!calSw || e.pointerId !== calSw.id) return;
+  const dx = e.clientX - calSw.x, dy = e.clientY - calSw.y, h = calSw.h;
+  calSw = null;
+  if (h && Math.abs(dx) > 50) { CAL.swiped = Date.now(); calShift(dx < 0 ? 1 : -1); }
+  else if (Math.hypot(dx, dy) > 10) CAL.swiped = Date.now(); // a drag is no tap (a mouse would click the free hour below)
+});
+document.addEventListener('pointercancel', () => { calSw = null; });
+// the click right after a swipe is not a tap
+document.addEventListener('click', e => { if (Date.now() - (CAL.swiped || 0) < 400) { e.preventDefault(); e.stopPropagation(); } }, true);
+
+// ---------- One calm tip after creating a Wir (once: store.prompted.calTip 1 = due, 2 = shown) ----------
+function calTipHtml() {
+  if (!calSee() || CALX.missing) return '';
+  if (store.prompted?.calTip === 1) { store.prompted.calTip = 2; saveLocal(); CAL.tipNow = true; }
+  if (!CAL.tipNow) return '';
+  return `<div class="card caltip"><p>${tl('Nutzt ihr Google oder Apple? Mit der Google-Familiengruppe oder der Apple-Familienfreigabe bekommt ihr einen gemeinsamen Kalender „Familie“. Den könnt ihr unter Kalender › Kalender verbinden mit Djuu verbinden.')}</p>
+    <div class="caltipacts"><button type="button" class="linkbtn strong" data-caltipgo="1">${tl('Kalender verbinden')}</button><button type="button" class="round sm" data-caltipx="1" aria-label="${tl('Hinweis schließen')}">${svg('close')}</button></div></div>`;
+}
+
 // ---------- Pages and interaction ----------
-Object.assign(WIR_PAGES, { cal: calView, calentry: calEntryView, calplan: calPlanView });
+Object.assign(WIR_PAGES, { cal: calView, calentry: calEntryView, calplan: calPlanView, calcals: calCalsView, callink: calLinkView, calext: calExtView, calinfo: calInfoView });
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
   const d = t.dataset;
-  if (d.calnew) { CAL.edit = calDraft(d.calnew); go({ type: 'wir', page: 'calentry' }); }
+  // an open menu closes with any tap outside of it
+  if (CAL.menu && !t.closest('.calpop') && !d.calmenu && !d.calpick) { CAL.menu = ''; if (view().page === 'cal' && !d.calview) renderPanel(); }
+  if (d.calnew) { CAL.edit = calDraft(d.calnew, view().page === 'cal' && isYmd(CAL.date) ? { date: CAL.date } : {}); go({ type: 'wir', page: 'calentry' }); }
+  else if (d.calview) { CAL.view = d.calview; CAL.menu = ''; CAL.scroll = null; calRemember(); renderPanel(); }
+  else if (d.calmenu) { CAL.menu = CAL.menu === d.calmenu ? '' : d.calmenu; renderPanel(); }
+  else if (d.calpick) { CAL.menu = CAL.menu === 'pick' ? '' : 'pick'; CAL.pick = CAL.date.slice(0, 7); renderPanel(); }
+  else if (d.calpickm) { const [y, m] = CAL.pick.split('-').map(Number), n = new Date(y, m - 1 + +d.calpickm, 1, 12); CAL.pick = kOf(n).slice(0, 7); renderPanel(); }
+  else if (d.calgo) { CAL.date = d.calgo; CAL.menu = ''; CAL.scroll = null; calRemember(); renderPanel(); }
+  else if (d.caltoday) { CAL.date = kOf(today0()); CAL.menu = ''; CAL.scroll = null; CAL.span = 8; calRemember(); renderPanel(); }
+  else if (d.calshift) calShift(+d.calshift);
+  else if (d.calday) { CAL.view = 'day'; CAL.date = d.calday; CAL.menu = ''; CAL.scroll = null; calRemember(); renderPanel(); }
+  else if (d.calsel) { CAL.date = d.calsel; calRemember(); renderPanel(); }
+  else if (d.callink) { CAL.link = calLinkDraft(d.callink === 'new' ? '' : d.callink); go({ type: 'wir', page: 'callink' }); }
+  else if (d.clcolor) { calLinkRead(); CAL.link.color = d.clcolor; renderPanel(); }
+  else if (d.clscope) { calLinkRead(); CAL.link.scope = d.clscope === 'wir' && calEdit() ? 'wir' : 'me'; renderPanel(); }
+  else if (d.clsave) calLinkSave();
+  else if (d.cldel) {
+    const L = CAL.link;
+    if (!L?.id || !confirm(tl('Diesen Kalender trennen? Seine Termine verschwinden aus Djuu.'))) return;
+    api('DELETE', `/api/collections/cal_links/records/${L.id}`).then(() => {
+      CALX.links = CALX.links.filter(l => l.id !== L.id); CALX.idx = null; calLinksSave(); delete CAL_LAYERS['x:' + L.id]; writeJson(CAL_LAYER_KEY, CAL_LAYERS);
+      CAL.link = null; toast(tl('Kalender getrennt.')); back();
+    }, x => toast(accountError(x)));
+  }
+  else if (d.calext) { const [id, i] = d.calext.split('|'); CAL.ext = { id, i: +i }; go({ type: 'wir', page: 'calext' }); }
+  else if (d.calinfo) { const [id, k0, k] = d.calinfo.split('|'); CAL.info = { id, k0, k }; go({ type: 'wir', page: 'calinfo' }); }
+  else if (d.caltipgo) { CAL.tipNow = false; CAL.link = calLinkDraft(''); go({ type: 'wir', page: 'callink' }); }
+  else if (d.caltipx) { CAL.tipNow = false; renderPanel(); }
   else if (d.calopen) { const [id, k0] = d.calopen.split('|'); calOpen(id, k0); }
   else if (d.calscope && CAL.edit?.occ) { CAL.edit = calScope(d.calscope, CAL.edit.occ); renderPanel(); }
   else if (d.calrevert) {
@@ -390,7 +893,8 @@ document.addEventListener('click', e => {
     // overrides of days long gone are not kept
     const old = kOf(addDays(today0(), -30));
     for (const day of Object.keys(o)) if (day < old) delete o[day];
-    x.overrides = o; save(); renderPanel();
+    x.overrides = o; save();
+    if (view().page === 'calentry') { CAL.edit = CAL.series = null; back(); } else renderPanel();
     if (d.caltake) toast(tl('Eingetragen: Du übernimmst.'));
   }
   else if (d.calmore) { CAL.span = Math.min(57, CAL.span + 7); renderPanel(); }
@@ -399,7 +903,17 @@ document.addEventListener('click', e => {
   else if (d.plankid) { CAL.plan = calPlanDraft(d.plankid, CAL.plan.kind); renderPanel(); }
   else if (d.plansave) calPlanSave();
 });
+// a tap on a free hour of the grid: a new entry at that day and hour (for people who may edit)
+document.addEventListener('click', e => {
+  const col = e.target.closest && e.target.closest('.cgcol');
+  if (!col || e.target.closest('button') || !calEdit()) return;
+  const hh = parseFloat(getComputedStyle(col).getPropertyValue('--hh')) || 44, h = Math.max(0, Math.min(23, Math.floor((e.clientY - col.getBoundingClientRect().top) / hh)));
+  CAL.edit = calDraft('event', { date: col.dataset.calslot, from: hmText(h * 60), to: h < 23 ? hmText((h + 1) * 60) : '23:59' });
+  go({ type: 'wir', page: 'calentry' });
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && CAL.menu && view().page === 'cal') { CAL.menu = ''; renderPanel(); } });
 document.addEventListener('change', e => {
+  if (e.target.dataset?.callayer) { CAL_LAYERS[e.target.dataset.callayer] = e.target.checked; writeJson(CAL_LAYER_KEY, CAL_LAYERS); CAL_MEMO.clear(); return; }
   if (e.target.id === 'calRepeat' && CAL.edit) { calReadForm(); renderPanel(); }
   if (e.target.id === 'calDate' && CAL.edit) { calReadForm(); if (CAL.edit.kind === 'closed' && (!CAL.edit.end || CAL.edit.end < CAL.edit.date)) { CAL.edit.end = CAL.edit.date; renderPanel(); } }
 });

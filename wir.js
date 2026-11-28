@@ -164,6 +164,7 @@ function wirHub() {
       <p class="note">${count || tl('Noch niemand eingetragen.')}</p></div>
     ${typeof calTodayHtml === 'function' ? calTodayHtml() : ''}
     ${shop !== 'none' || err !== 'none' || cal !== 'none' ? `<div class="tiles">${shop !== 'none' ? tile('shop', 'cart', tl('Einkauf'), n) : ''}${err !== 'none' ? tile('errands', 'list', tl('Besorgungen'), e) : ''}${cal !== 'none' ? tile('cal', 'cal', tl('Kalender'), 0) : ''}${lists ? tile('lists', 'check', tl('Listen'), 0) : ''}</div>` : ''}
+    ${typeof calTipHtml === 'function' ? calTipHtml() : ''}
     ${ferienCard(9999, true)}
     <div class="card navlist">
       ${careSee() && (store.kidCare || []).length ? navRow('carelist', 'heart', tl('Notfall-Infos'), esc(careKidsText())) : ''}
@@ -742,7 +743,7 @@ const WIR_PAGES = { news: () => newsView(), wirname: wirNameView, dog: dogView, 
 // every page fills the sheet, so the main button sits at the bottom like on the phone screens
 function wirRender(v) {
   // pages that need an account show the sign-in instead (for example after signing out on another page)
-  const needsAccount = v.type === 'person' || ['news', 'wirname', 'dog', 'people', 'add', 'places', 'place', 'fit', 'shop', 'errands', 'calsub', 'cal', 'calentry', 'calplan', 'pwchange', 'emailchange', 'delete', 'lists', 'list', 'listnew', 'listedit', 'push', 'founder', 'care', 'carelist'].includes(v.page);
+  const needsAccount = v.type === 'person' || ['news', 'wirname', 'dog', 'people', 'add', 'places', 'place', 'fit', 'shop', 'errands', 'calsub', 'cal', 'calentry', 'calplan', 'calcals', 'callink', 'calext', 'calinfo', 'pwchange', 'emailchange', 'delete', 'lists', 'list', 'listnew', 'listedit', 'push', 'founder', 'care', 'carelist'].includes(v.page);
   const html = needsAccount && !auth?.family && !(hasToken() && ['pwchange', 'emailchange', 'delete'].includes(v.page)) ? loginView()
     : v.type === 'me' ? wirHub() : v.type === 'favs' ? gemerktView() : v.type === 'person' ? personView(v.id) : (WIR_PAGES[v.page] || wirHub)();
   return `<div class="pagewrap">${html}</div>`;

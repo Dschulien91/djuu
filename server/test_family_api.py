@@ -1,7 +1,8 @@
 """Checks for the Wir features of round 2: more lists (lists + shop_items.list/assignee/due), emergency information
 (kid_care), single occurrences of repeating calendar entries (cal_entries.changes, /api/djuu/cal-take, feed) and
 followed lists with push messages (members.follow_lists, push_queue), wish lists (kind 'wish', wish fields of the entries,
-children's sizes, push topic 'wish' and its reminder scan), including permission attacks
+children's sizes, push topic 'wish' and its reminder scan), linked calendars (cal_links: rules, hidden address, host
+allowlist, 5 per person, cleanup when someone leaves; the iCalendar reader djuu_ics.js through a test route), including permission attacks
 (helper, expired helper, other Wir, stranger).
 Run like test_api.py: python3 test_family_api.py http://<container-ip>:8090 <admin-email> <admin-password>
 Creates throwaway users and Wirs and deletes everything it created at the end (also when a check crashes)."""
@@ -445,6 +446,225 @@ try:
         call('POST', '/api/djuu/member', A, {'id': MB, 'perms': {'perm_shop': 'edit'}})
     else:
         skip('wish reminders (cron scan)', 'set DJUU_PUSH_SECRET to run them (stop the push container meanwhile)')
+
+    # ---------------- linked calendars: the iCalendar reader (djuu_ics.js) through the test route ----------------
+    SECRET = os.environ.get('DJUU_PUSH_SECRET', '')
+    NOW = '2026-11-28T12:00:00Z'
+
+    def ics_of(*events, head=''):
+        return ('BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//DE\r\n' + head
+                + ''.join('BEGIN:VEVENT\r\n' + '\r\n'.join(l.strip() for l in e.strip().splitlines()) + '\r\nEND:VEVENT\r\n' for e in events) + 'END:VCALENDAR\r\n')
+
+    def parse(text, now=NOW):
+        s, x = call('POST', '/api/djuu/push/cal-links-test', None, {'ics': text, 'now': now}, headers={'X-Djuu-Push': SECRET})
+        return x if s == 200 and isinstance(x, dict) else {'ok': False, 'status': s, 'x': x}
+
+    def ms(y, mo, d, h=0, mi=0): return int(datetime.datetime(y, mo, d, h, mi, tzinfo=datetime.timezone.utc).timestamp() * 1000)
+
+    def evs(*events, now=NOW, head=''):
+        r = parse(ics_of(*events, head=head), now)
+        return r.get('events') if r.get('ok') else r
+
+    if SECRET:
+        s, x = call('POST', '/api/djuu/push/cal-links-test', None, {'ics': 'BEGIN:VCALENDAR', 'now': NOW})
+        check('ics: the test route answers 404 without the secret', s == 404, (s, x))
+        s, x = call('POST', '/api/djuu/push/cal-links-test', None, {'ics': 'BEGIN:VCALENDAR', 'now': NOW}, headers={'X-Djuu-Push': SECRET, 'X-Forwarded-For': '1.2.3.4'})
+        check('ics: … and not through the proxy', s == 404, (s, x))
+        r = parse(ics_of('''UID:a1
+            DTSTART;TZID=Europe/Berlin:20261201T090000
+            DTEND;TZID=Europe/Berlin:20261201T100000
+            SUMMARY:Elternabend\\, Klasse 2b
+            LOCATION:Schule\\; Aula
+            DESCRIPTION:Geheime Notiz
+            ATTENDEE;CN=Anna:mailto:anna@example.invalid
+            ORGANIZER;CN=Ben:mailto:ben@example.invalid
+            BEGIN:VALARM
+            TRIGGER:-PT15M
+            DESCRIPTION:Alarmtext
+            END:VALARM'''))
+        e1 = (r.get('events') or [{}])[0]
+        check('ics: TZID Europe/Berlin in winter (09:00 = 08:00 UTC), escapes undone', r.get('ok') and len(r['events']) == 1 and e1.get('s') == ms(2026, 12, 1, 8) and e1.get('e') == ms(2026, 12, 1, 9)
+              and e1.get('title') == 'Elternabend, Klasse 2b' and e1.get('loc') == 'Schule; Aula' and e1.get('allDay') is False, r)
+        check('ics: only start, end, all day, title and place are kept (no description, attendees, organizer, alarm)',
+              set(e1) == {'s', 'e', 'allDay', 'title', 'loc'} and 'Geheim' not in json.dumps(r) and 'example.invalid' not in json.dumps(r) and 'Alarmtext' not in json.dumps(r), r)
+        x = parse('BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:f\r\nDTSTART;TZID=Europe/Berlin:20261202T090000\r\nSUMMARY:Sehr langer Ti\r\n tel mit Fal\r\n\ttung\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n').get('events')
+        check('ics: folded lines are joined', x and x[0]['title'] == 'Sehr langer Titel mit Faltung', x)
+        x = evs('UID:s\nDTSTART;TZID=Europe/Berlin:20270601T090000\nDTEND;TZID=Europe/Berlin:20270601T093000\nSUMMARY:Sommer')
+        check('ics: Europe/Berlin in summer time (09:00 = 07:00 UTC)', x and x[0]['s'] == ms(2027, 6, 1, 7) and x[0]['e'] == ms(2027, 6, 1, 7, 30), x)
+        x = evs('UID:w\nDTSTART;TZID=Europe/Berlin:20270322T090000\nDTEND;TZID=Europe/Berlin:20270322T100000\nRRULE:FREQ=WEEKLY;COUNT=3\nSUMMARY:Kurs')
+        check('ics: weekly across the switch to summer time stays at 09:00 local', [e['s'] for e in x or []] == [ms(2027, 3, 22, 8), ms(2027, 3, 29, 7), ms(2027, 4, 5, 7)]
+              and all(e['e'] - e['s'] == 3600000 for e in x), x)
+        x = evs('UID:w2\nDTSTART;TZID=Europe/Berlin:20261019T090000\nRRULE:FREQ=WEEKLY;COUNT=3\nSUMMARY:Kurs', now='2026-10-20T12:00:00Z')
+        check('ics: … and across the switch back to winter time', [e['s'] for e in x or []] == [ms(2026, 10, 19, 7), ms(2026, 10, 26, 8), ms(2026, 11, 2, 8)], x)
+        x = evs('UID:z\nDTSTART:20261203T150000Z\nDURATION:PT1H30M\nSUMMARY:UTC')
+        check('ics: UTC time and DURATION', x and x[0]['s'] == ms(2026, 12, 3, 15) and x[0]['e'] == ms(2026, 12, 3, 16, 30), x)
+        x = evs('UID:ad\nDTSTART;VALUE=DATE:20261224\nDTEND;VALUE=DATE:20261227\nSUMMARY:Oma besuchen', 'UID:ad2\nDTSTART;VALUE=DATE:20261205\nSUMMARY:Flohmarkt', 'UID:ad3\nDTSTART:20261206\nSUMMARY:Ohne VALUE')
+        check('ics: all-day events (end exclusive in the file, inclusive in the result; one day without DTEND)',
+              [(e['s'], e['e'], e['allDay']) for e in x or []] == [('2026-12-05', '2026-12-05', True), ('2026-12-06', '2026-12-06', True), ('2026-12-24', '2026-12-26', True)], x)
+        x = evs('UID:m1\nDTSTART;TZID=Europe/Berlin:20261214T180000\nRRULE:FREQ=MONTHLY;BYDAY=2MO;COUNT=3\nSUMMARY:Elterncafe')
+        check('ics: MONTHLY BYDAY=2MO (second Monday)', [e['s'] for e in x or []] == [ms(2026, 12, 14, 17), ms(2027, 1, 11, 17), ms(2027, 2, 8, 17)], x)
+        x = evs('UID:m2\nDTSTART;TZID=Europe/Berlin:20261225T100000\nRRULE:FREQ=MONTHLY;BYDAY=-1FR;COUNT=3\nSUMMARY:Letzter Freitag')
+        check('ics: MONTHLY BYDAY=-1FR (last Friday)', [e['s'] for e in x or []] == [ms(2026, 12, 25, 9), ms(2027, 1, 29, 9), ms(2027, 2, 26, 9)], x)
+        x = evs('UID:m3\nDTSTART;VALUE=DATE:20261130\nRRULE:FREQ=MONTHLY;BYMONTHDAY=-1;COUNT=3\nSUMMARY:Monatsende')
+        check('ics: MONTHLY BYMONTHDAY=-1 (last day of the month)', [e['s'] for e in x or []] == ['2026-11-30', '2026-12-31', '2027-01-31'], x)
+        x = evs('UID:m4\nDTSTART;VALUE=DATE:20261231\nRRULE:FREQ=MONTHLY;COUNT=3\nSUMMARY:Am 31.')
+        check('ics: MONTHLY on the 31st skips shorter months', [e['s'] for e in x or []] == ['2026-12-31', '2027-01-31', '2027-03-31'], x)
+        x = evs('UID:m5\nDTSTART;VALUE=DATE:20261115\nRRULE:FREQ=MONTHLY;BYMONTHDAY=15;UNTIL=20270115\nSUMMARY:Am 15.')
+        check('ics: MONTHLY BYMONTHDAY=15 with a DATE UNTIL (inclusive)', [e['s'] for e in x or []] == ['2026-11-15', '2026-12-15', '2027-01-15'], x)
+        x = evs('UID:m6\nDTSTART;VALUE=DATE:20261130\nRRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1;COUNT=3\nSUMMARY:Letzter Werktag')
+        check('ics: MONTHLY with BYSETPOS=-1 (last weekday)', [e['s'] for e in x or []] == ['2026-11-30', '2026-12-31', '2027-01-29'], x)
+        x = evs('UID:y\nDTSTART;VALUE=DATE:20150310\nRRULE:FREQ=YEARLY\nSUMMARY:Geburtstag')
+        check('ics: YEARLY from 2015: only the occurrence inside the window', [e['s'] for e in x or []] == ['2027-03-10'], x)
+        x = evs('UID:y2\nDTSTART;TZID=Europe/Berlin:20240229T120000\nRRULE:FREQ=YEARLY;BYMONTH=3;BYDAY=-1SU\nSUMMARY:Umstellung')
+        check('ics: YEARLY BYMONTH=3;BYDAY=-1SU', [e['s'] for e in x or []] == [ms(2027, 3, 28, 10)], x)
+        x = evs('UID:d\nDTSTART:20261201T080000Z\nRRULE:FREQ=DAILY;INTERVAL=2;UNTIL=20261207T235959Z\nSUMMARY:Jeden 2. Tag')
+        check('ics: DAILY INTERVAL=2 with UNTIL', [e['s'] for e in x or []] == [ms(2026, 12, d, 8) for d in (1, 3, 5, 7)], x)
+        x = evs('UID:wd\nDTSTART:20261130T070000Z\nRRULE:FREQ=WEEKLY;BYDAY=MO,WE,FR;COUNT=5\nSUMMARY:Mo Mi Fr')
+        check('ics: WEEKLY BYDAY=MO,WE,FR with COUNT', [e['s'] for e in x or []] == [ms(2026, 11, 30, 7), ms(2026, 12, 2, 7), ms(2026, 12, 4, 7), ms(2026, 12, 7, 7), ms(2026, 12, 9, 7)], x)
+        x = evs('UID:wi\nDTSTART:20261130T070000Z\nRRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,TH;COUNT=4\nSUMMARY:Alle zwei Wochen')
+        check('ics: WEEKLY INTERVAL=2 with two days', [e['s'] for e in x or []] == [ms(2026, 11, 30, 7), ms(2026, 12, 3, 7), ms(2026, 12, 14, 7), ms(2026, 12, 17, 7)], x)
+        x = evs('UID:ex\nDTSTART;TZID=Europe/Berlin:20261130T090000\nRRULE:FREQ=WEEKLY;COUNT=4\nEXDATE;TZID=Europe/Berlin:20261207T090000,20261214T090000\nSUMMARY:Mit Ausnahmen')
+        check('ics: EXDATE with TZID and two values', [e['s'] for e in x or []] == [ms(2026, 11, 30, 8), ms(2026, 12, 21, 8)], x)
+        x = evs('UID:ex2\nDTSTART;VALUE=DATE:20261201\nRRULE:FREQ=WEEKLY;COUNT=3\nEXDATE;VALUE=DATE:20261208\nSUMMARY:Ganztags')
+        check('ics: EXDATE on all-day events', [e['s'] for e in x or []] == ['2026-12-01', '2026-12-15'], x)
+        x = evs('UID:rec1\nDTSTART;TZID=Europe/Berlin:20261201T170000\nDTEND;TZID=Europe/Berlin:20261201T180000\nRRULE:FREQ=WEEKLY;COUNT=3\nSUMMARY:Training',
+                'UID:rec1\nRECURRENCE-ID;TZID=Europe/Berlin:20261208T170000\nDTSTART;TZID=Europe/Berlin:20261209T180000\nDTEND;TZID=Europe/Berlin:20261209T190000\nSUMMARY:Training (verlegt)',
+                'UID:rec1\nRECURRENCE-ID:20261215T160000Z\nDTSTART:20261215T160000Z\nSTATUS:CANCELLED\nSUMMARY:Training')
+        check('ics: RECURRENCE-ID moves one occurrence and cancels another', [(e['s'], e['title']) for e in x or []] == [(ms(2026, 12, 1, 16), 'Training'), (ms(2026, 12, 9, 17), 'Training (verlegt)')], x)
+        x = evs('UID:c\nDTSTART;TZID=Europe/Berlin:20261202T090000\nSTATUS:CANCELLED\nSUMMARY:Abgesagt', 'UID:c2\nDTSTART;TZID=Europe/Berlin:20261202T100000\nSTATUS:CONFIRMED\nSUMMARY:Findet statt')
+        check('ics: STATUS:CANCELLED is left out', [e['title'] for e in x or []] == ['Findet statt'], x)
+        x = evs('UID:t1\nDTSTART;TZID=Mars/Olympus:20261201T090000\nSUMMARY:Unbekannt', 'UID:t2\nDTSTART;TZID=W. Europe Standard Time:20261201T100000\nSUMMARY:Windows',
+                'UID:t3\nDTSTART;TZID=America/New_York:20261201T090000\nSUMMARY:New York', 'UID:t4\nDTSTART;TZID="/mozilla.org/20050126_1/Europe/Berlin":20261201T110000\nSUMMARY:Mozilla')
+        check('ics: unknown TZID as Europe/Berlin, Windows and prefixed names, America/New_York',
+              {e['title']: e['s'] for e in x or []} == {'Unbekannt': ms(2026, 12, 1, 8), 'Windows': ms(2026, 12, 1, 9), 'New York': ms(2026, 12, 1, 14), 'Mozilla': ms(2026, 12, 1, 10)}, x)
+        x = evs('UID:fl\nDTSTART:20261202T100000\nSUMMARY:Floating', head='X-WR-TIMEZONE:UTC\r\n')
+        x2 = evs('UID:fl\nDTSTART:20261202T100000\nSUMMARY:Floating')
+        check('ics: floating times in the calendar\'s X-WR-TIMEZONE, else Europe/Berlin', x and x[0]['s'] == ms(2026, 12, 2, 10) and x2 and x2[0]['s'] == ms(2026, 12, 2, 9), (x, x2))
+        x = evs('UID:old\nDTSTART;TZID=Europe/Berlin:20200106T090000\nRRULE:FREQ=WEEKLY\nSUMMARY:Seit 2020', 'UID:past\nDTSTART:20250101T100000Z\nSUMMARY:Lange her')
+        lo, hi = ms(2026, 10, 29, 12), ms(2027, 6, 16, 12)
+        check('ics: an old weekly series shows only -30 … +200 days, a past one-off nothing', x and 32 <= len(x) <= 34 and all(lo <= e['s'] < hi and e['title'] == 'Seit 2020' for e in x), (len(x or []), (x or [])[:2]))
+        r = parse('<html><body>Login</body></html>')
+        check('ics: something else than a calendar is refused with a reason', r.get('ok') is False and 'kein Kalender' in str(r.get('reason')), r)
+        x = evs('UID:long\nDTSTART;TZID=Europe/Berlin:20261201T090000\nSUMMARY:' + 'ä' * 300 + '\nLOCATION:' + 'b' * 300)
+        check('ics: title and place cut to 120 characters', x and len(x[0]['title']) == 120 and len(x[0]['loc']) == 120, x and (len(x[0]['title']), len(x[0]['loc'])))
+        many = [f'UID:many{i}\nDTSTART;TZID=Europe/Berlin:20260101T0{i}0000\nDURATION:PT30M\nRRULE:FREQ=DAILY\nSUMMARY:Täglich {i}' for i in range(10)]
+        x = evs(*many)
+        check('ics: at most 1500 occurrences, the past days are dropped first', isinstance(x, list) and len(x) == 1500 and min(e['s'] for e in x) >= ms(2026, 11, 27, 12), (type(x), len(x or [])))
+        big = [f'UID:big{i}\nDTSTART;TZID=Europe/Berlin:20261201T0{i}0000\nRRULE:FREQ=DAILY\nSUMMARY:{"T" * 120}\nLOCATION:{"L" * 120}' for i in range(8)]
+        x = evs(*big)
+        check('ics: at most about 300 KB of occurrences', isinstance(x, list) and 800 < len(x) < 1500 and len(json.dumps(x, separators=(',', ':'))) <= 300000, (len(x or []), len(json.dumps(x))))
+    else:
+        skip('linked calendars: the iCalendar reader', 'set DJUU_PUSH_SECRET to run it (stop the push container meanwhile)')
+
+    # ---------------- linked calendars (cal_links, migration 1764100000) ----------------
+    LINKS = '/api/collections/cal_links/records'
+    gurl = lambda: f'webcal://calendar.google.com/calendar/ical/test-{secrets.token_hex(4)}%40group.calendar.google.com/private-{secrets.token_hex(8)}/basic.ics'
+    flt = lambda f: '?perPage=50&filter=' + urllib.request.quote(f)
+    s, lw = create(LINKS, A, {'family': FAM, 'member': MA, 'name': 'Arbeit Anna', 'color': '#1C7ED6', 'scope': 'wir', 'set_url': gurl()})
+    LW = lw.get('id') if isinstance(lw, dict) else None
+    check('cal_links: the owner links a calendar for the whole Wir', s == 200 and lw.get('scope') == 'wir' and lw.get('name') == 'Arbeit Anna' and lw.get('member') == MA, (s, lw))
+    check('cal_links: the address is never in the answer, not even for the owner', 'url' not in lw and 'calendar.google' not in json.dumps(lw), lw)
+    check('cal_links: read at once on save (a test address: it fails), with a reason for the owner',
+          lw.get('status') == 'pending' or (lw.get('status') == 'error' and lw.get('last_error') and lw.get('events') == []), lw)
+    s, lm = create(LINKS, A, {'family': FAM, 'member': MA, 'name': 'Nur für mich', 'color': '#D6336C', 'scope': 'me', 'set_url': gurl()})
+    LM = lm.get('id') if isinstance(lm, dict) else None
+    check('cal_links: … and one only for herself', s == 200 and lm.get('scope') == 'me', (s, lm))
+    s, x = call('GET', f'{LINKS}/{LW}', A)
+    check('cal_links: the owner reads it back without the address, with the reason', s == 200 and 'url' not in x and 'last_error' in x, (s, x))
+    check('cal_links: the address cannot be used in a filter (no guessing it letter by letter)',
+          items(LINKS + flt("url~'calendar'"), A) in (None, []) and items(LINKS + flt("url~'calendar'"), B) in (None, []) and items(LINKS + flt("url!=''"), B) in (None, []), '')
+    lb = items(LINKS + '?perPage=50', B) or []
+    check('cal_links: family member sees the Wir link, not the private one', [x['id'] for x in lb] == [LW], [x.get('name') for x in lb])
+    check('cal_links: … without the address and without the owner\'s error text', lb and 'url' not in lb[0] and 'last_error' not in lb[0], lb)
+    s, x = call('GET', f'{LINKS}/{LM}', B)
+    check('cal_links: … and cannot open the private one by its id', s == 404, (s, x))
+    lh = items(LINKS + '?perPage=50', H) or []
+    check('cal_links: helper with calendar access sees the Wir link only', [x['id'] for x in lh] == [LW], [x.get('name') for x in lh])
+    s, x = create(LINKS, H, {'family': FAM, 'member': MH, 'name': 'Hanna', 'scope': 'wir', 'set_url': gurl()})
+    check('cal_links: someone who only views the calendar cannot share a link with the Wir', s in REFUSED, (s, x))
+    s, x = create(LINKS, H, {'family': FAM, 'member': MH, 'name': 'Hanna privat', 'scope': 'me', 'set_url': gurl()})
+    check('cal_links: … but can link one for themselves', s == 200, (s, x))
+    if s == 200: call('DELETE', f"{LINKS}/{x['id']}", H)
+    check('cal_links: another Wir and a stranger see nothing', items(LINKS, D) == [] and items(LINKS, X) == [] and call('GET', f'{LINKS}/{LW}', D)[0] == 404, '')
+    s, x = create(LINKS, X, {'family': FAM, 'member': MA, 'name': 'Fremd', 'scope': 'me', 'set_url': gurl()})
+    s2, x2 = create(LINKS, D, {'family': FAM, 'member': MD, 'name': 'Fremd', 'scope': 'me', 'set_url': gurl()})
+    check('cal_links: a stranger or another Wir cannot add links to this Wir', s in REFUSED and s2 in REFUSED, (s, x, s2, x2))
+    s, x = create(LINKS, A, {'family': FAM, 'member': MB, 'name': 'Für Ben', 'scope': 'me', 'set_url': gurl()})
+    check('cal_links: nobody links a calendar in someone else\'s name', s in REFUSED, (s, x))
+    s, x = call('PATCH', f'{LINKS}/{LW}', B, {'name': 'Übernommen'})
+    s2, x2 = call('DELETE', f'{LINKS}/{LW}', B)
+    check('cal_links: others cannot change or delete it (also an admin\'s family member)', s in REFUSED and s2 in REFUSED, (s, x, s2, x2))
+    s, x = call('PATCH', f'{LINKS}/{LW}', A, {'events': [{'s': '2026-12-01', 'e': '2026-12-01', 'allDay': True, 'title': 'Fake', 'loc': ''}]})
+    s2, x2 = call('PATCH', f'{LINKS}/{LW}', A, {'status': 'ok'})
+    s3, x3 = create(LINKS, A, {'family': FAM, 'member': MA, 'name': 'Fake', 'scope': 'me', 'set_url': gurl(), 'last_ok': '2026-11-01 10:00:00.000Z'})
+    check('cal_links: events, status and times are written by the server only', s in REFUSED and s2 in REFUSED and s3 in REFUSED, (s, x, s2, x2, s3, x3))
+    bad_urls = ['https://calendar.google.com/url?q=http://172.18.0.1:8090/', 'https://outlook.live.com/owa/redir.aspx?url=x', 'https://p12-caldav.icloud.com/x/../published/2/a', 'http://calendar.google.com/calendar/ical/x/basic.ics', 'https://127.0.0.1/basic.ics', 'https://[::1]/basic.ics', 'https://2130706433/x', 'https://example.com/cal.ics',
+                'https://calendar.google.com:8443/calendar/ical/x/basic.ics', 'https://evil@calendar.google.com/x', 'https://calendar.google.com.evil.example/x',
+                'webcal://p12-caldav.icloud.com.evil.example/published/2/x', 'https://www.icloud.com/x', 'ftp://calendar.google.com/x', 'https://calendar.google.com\\@evil.example/', 'javascript:alert(1)', '']
+    refused = [(u, create(LINKS, A, {'family': FAM, 'member': MA, 'name': 'Böse', 'scope': 'me', 'set_url': u})) for u in bad_urls]
+    check('cal_links: http, IP addresses, other hosts, ports, user names and other schemes are refused with a reason',
+          all(r[0] == 400 and code(r[1]) == 'cal_url' and r[1].get('message') for _, r in refused), [(u, r[0], code(r[1])) for u, r in refused if not (r[0] == 400 and code(r[1]) == 'cal_url')])
+    s, x = create(LINKS, A, {'family': FAM, 'member': MA, 'name': 'Alt', 'scope': 'me', 'url': gurl()})
+    check('cal_links: the hidden field itself cannot be written (the address comes as set_url)', s == 400 and code(x) == 'cal_url', (s, x))
+    s, x = call('PATCH', f'{LINKS}/{LW}', A, {'set_url': 'https://169.254.169.254/latest/meta-data'})
+    check('cal_links: … also when the owner replaces the address', s == 400 and code(x) == 'cal_url', (s, x))
+    s, x = call('PATCH', f'{LINKS}/{LW}', A, {'set_url': gurl(), 'name': 'Arbeit Anna (neu) ' + 'x' * 40, 'color': 'red'})
+    check('cal_links: the owner replaces the address (name cut to 40, an invalid colour replaced)', s == 200 and 'url' not in x and len(x.get('name', '')) == 40 and x.get('color', '').startswith('#'), (s, x))
+    n_links, s = 2, 200
+    while s == 200 and n_links < 8:
+        s, x = create(LINKS, A, {'family': FAM, 'member': MA, 'name': f'Kalender {n_links + 1}', 'scope': 'me', 'set_url': gurl()})
+        if s == 200: n_links += 1
+    check('cal_links: at most 5 links per person', n_links == 5 and s == 400 and code(x) == 'limit_reached', (n_links, s, x))
+    s, x = create(LINKS, B, {'family': FAM, 'member': MB, 'name': 'Ben', 'scope': 'wir', 'set_url': gurl()})
+    check('cal_links: … the cap is per person (another one may still link)', s == 200, (s, x))
+    LB = x.get('id') if isinstance(x, dict) else None
+    call('POST', '/api/djuu/member', A, {'id': MB, 'perms': {'perm_cal': 'none'}})
+    check('cal_links: without calendar access the links of the Wir are not shown (own ones stay readable for the owner)', [x['id'] for x in items(LINKS, B) or []] == [LB], items(LINKS, B))
+    call('POST', '/api/djuu/member', A, {'id': MB, 'perms': {'perm_cal': 'edit'}})
+    s, txt = call('GET', '/api/djuu/export', B, raw=True)
+    try: exl = json.loads(txt)['wir']['collections'].get('cal_links', [])
+    except Exception: exl = None
+    check('cal_links: the data export carries the links without any address', s == 200 and exl and {x['id'] for x in exl} == {LW, LB} and all('url' not in x for x in exl)
+          and 'calendar.google' not in str(txt), (s, str(txt)[:300]))
+    if SECRET:
+        T = lambda body: call('POST', '/api/djuu/push/cal-links-test', None, body, headers={'X-Djuu-Push': SECRET})
+        d1, d2 = today + datetime.timedelta(days=1), today + datetime.timedelta(days=3)
+        feed = ics_of(f'UID:x1\nDTSTART;TZID=Europe/Berlin:{d1.strftime("%Y%m%d")}T090000\nDTEND;TZID=Europe/Berlin:{d1.strftime("%Y%m%d")}T100000\nSUMMARY:Teammeeting\nLOCATION:Büro\nDESCRIPTION:vertraulich',
+                      f'UID:x2\nDTSTART;VALUE=DATE:{d2.strftime("%Y%m%d")}\nSUMMARY:Dienstreise')
+        s, x = T({'id': LW, 'ics': feed, 'now': (today - datetime.timedelta(days=5)).isoformat() + 'T12:00:00Z'})
+        check('cal_links: a read stores the occurrences (test route)', s == 200 and x.get('status') == 'ok' and x.get('n') == 2, (s, x))
+        lb = items(LINKS + '?perPage=50', B) or []
+        ev = [l for l in lb if l['id'] == LW]
+        check('cal_links: the Wir sees title, time and place, nothing else', ev and [e['title'] for e in ev[0]['events']] == ['Teammeeting', 'Dienstreise'] and ev[0]['events'][0]['loc'] == 'Büro'
+              and 'vertraulich' not in json.dumps(ev) and ev[0]['status'] == 'ok' and ev[0]['last_ok'][:10] == ymd(today - datetime.timedelta(days=5)), ev)
+        s, x = T({'id': LW, 'fail': 'Der Kalender war nicht erreichbar. Djuu versucht es in 30 Minuten wieder.'})
+        s2, mine = call('GET', f'{LINKS}/{LW}', A)
+        s3, other = call('GET', f'{LINKS}/{LW}', B)
+        check('cal_links: a failed read keeps the last good occurrences and the time of the last good read', s == 200 and mine.get('status') == 'error' and len(mine.get('events') or []) == 2
+              and mine.get('last_ok', '')[:10] == ymd(today - datetime.timedelta(days=5)), mine)
+        check('cal_links: … the owner gets the reason, the others do not', mine.get('last_error', '').startswith('Der Kalender war nicht erreichbar') and 'last_error' not in other, (mine, other))
+        s, x = T({'refresh': True})
+        s2, mine = call('GET', f'{LINKS}/{LW}', A)
+        check('cal_links: the 30-minute job reads every link (test addresses fail) and keeps the last good occurrences',
+              s == 200 and x.get('n', 0) >= 3 and mine.get('status') == 'error' and len(mine.get('events') or []) == 2, (x, mine))
+        s, x = T({'check': 'webcal://p45-caldav.icloud.com/published/2/abc'})
+        s2, x2 = T({'check': 'https://outlook.office365.com/owa/calendar/x/y/calendar.ics'})
+        s3, x3 = T({'check': 'https://calendar.proton.me/api/calendar/v1/url/x/calendar.ics?CacheKey=y'})
+        s4, x4 = T({'check': 'https://outlook.live.com/owa/calendar/x/y/calendar.ics'})
+        check('cal_links: iCloud (webcal), Outlook and Proton addresses are accepted', x.get('url') == 'https://p45-caldav.icloud.com/published/2/abc' and x2.get('ok') and x3.get('ok') and x4.get('ok'), (x, x2, x3, x4))
+    else:
+        skip('cal_links: reading through the test route', 'set DJUU_PUSH_SECRET to run it')
+    # a person who leaves takes their links along
+    E = mkuser('E')
+    s, inv = call('POST', '/api/djuu/invite', A, {'grp': 'family'})
+    s, j = call('POST', '/api/djuu/join', E, {'token': inv.get('token'), 'myName': 'Emil'})
+    ME_ = j.get('member')
+    s, le = create(LINKS, E, {'family': FAM, 'member': ME_, 'name': 'Emil', 'scope': 'wir', 'set_url': gurl()})
+    had = items(LINKS + flt(f"member='{ME_}'"), SU)
+    s2, x2 = call('POST', '/api/djuu/leave', E)
+    check('cal_links: a person who leaves the Wir takes their links along', s == 200 and len(had or []) == 1 and s2 == 200 and items(LINKS + flt(f"member='{ME_}'"), SU) == [], (s, le, had, s2, x2))
+    s, x = call('DELETE', f'{LINKS}/{LB}', B)
+    check('cal_links: the owner deletes a link', s == 204 and call('GET', f'{LINKS}/{LB}', A)[0] == 404, (s, x))
 
     # ---------------- expired helper ----------------
     s, x = call('POST', '/api/djuu/member', A, {'id': MH, 'until': '2020-01-01'})
