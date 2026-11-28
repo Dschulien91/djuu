@@ -158,10 +158,10 @@ function wirHub() {
       <div class="avrow">${shown.join('')}
         ${isAdmin() ? `<button type="button" class="avbtn" data-wir="add" aria-label="${tl('Person hinzufügen')}"><span class="av add">${svg('plus')}</span></button>` : ''}</div>
       <p class="note">${count || tl('Noch niemand eingetragen.')}</p></div>
+    ${ferienCard(9999, true)}
     ${typeof calHubCard === 'function' ? calHubCard() : ''}
     ${typeof wirListsCard === 'function' ? wirListsCard() : ''}
     ${typeof calTipHtml === 'function' ? calTipHtml() : ''}
-    ${ferienCard(9999, true)}
     <div class="card navlist">
       ${careSee() && (store.kidCare || []).length ? navRow('carelist', 'heart', tl('Notfall-Infos'), esc(careKidsText())) : ''}
       ${navRow('places', 'pin', tl('Meine Orte'), esc(placesSub ? placesSub + (store.places.length > 3 ? ' …' : '') : tl('Zuhause, Arbeit, Kita …')))}
