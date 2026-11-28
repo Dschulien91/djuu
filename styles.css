@@ -1435,3 +1435,19 @@ a.tel svg.i { width: 15px; height: 15px; }
   .cgbody { --hh: 48px; }
   .v-week .cgev small { display: block; }
 }
+
+/* Wir hub: the calendar card (this week, today, tomorrow) and all lists in one card */
+.card.hubcal, .card.hublists { margin: 0 0 12px; }
+.hubweek { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; margin: 4px 0 6px; }
+.hubday { display: grid; justify-items: center; gap: 1px; padding: 6px 0 4px; border: 0; border-radius: 12px; background: none; color: var(--ink); min-height: 56px; }
+.hubday small { font-size: 11.5px; color: var(--muted); }
+.hubday b { font: 600 16px var(--font-display); }
+.hubday i { font-style: normal; color: var(--brand); font-size: 11px; letter-spacing: 1px; min-height: 13px; line-height: 13px; }
+.hubday.today b { background: var(--brand); color: #fff; border-radius: 50%; width: 28px; height: 28px; display: grid; place-items: center; }
+.hubhead { margin: 10px 0 2px; font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.hubrow { display: flex; gap: 10px; width: 100%; text-align: left; border: 0; background: none; padding: 7px 0; min-height: 40px; color: var(--ink); align-items: baseline; }
+.hubrow .t { flex: 0 0 auto; min-width: 74px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.hubrow .w { font-weight: 600; }
+.hubrow .w small { font-weight: 400; color: var(--muted); }
+.card.hublists .plist { padding: 0; }
+.card.hublists .linkbtn.plus { color: var(--brand); font-weight: 700; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; }

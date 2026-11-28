@@ -704,6 +704,25 @@ function calTodayHtml() {
   };
   return `<button type="button" class="card caltoday" data-wir="cal">${svg('clock')}<span class="navtx">${runs.map(e => `<b>${esc(line(e))}</b>`).join('')}</span>${svg('next')}</button>`;
 }
+// Wir hub: what happens. This week as a strip (dots for busy days), then today and tomorrow, at most 3 rows each.
+// A tap opens that day in the calendar.
+function calHubCard() {
+  if (!calSee()) return '';
+  const t = today0(), k0 = kOf(t), mon = addDays(t, -dayIdx(t));
+  const strip = Array.from({ length: 7 }, (_, i) => addDays(mon, i)).map(d => {
+    const k = kOf(d), n = calAll(k).length;
+    return `<button type="button" class="hubday${k === k0 ? ' today' : ''}" data-calhub="${k}" aria-label="${esc(longDay(d))}${n ? ' · ' + esc(tl('{n} Einträge', { n })) : ''}"><small>${esc(WD[dayIdx(d)])}</small><b>${d.getDate()}</b><i aria-hidden="true">${'•'.repeat(Math.min(n, 3))}</i></button>`;
+  }).join('');
+  const who = x => (x.src === 'entry' && x.who?.length ? joinNames(nameList(x.who)) : '');
+  const day = (k, label) => {
+    const it = calAll(k); if (!it.length) return '';
+    return `<p class="hubhead">${label}</p>` + it.slice(0, 3).map(x => `<button type="button" class="hubrow" data-calhub="${k}"><span class="t">${esc(itemTime(x))}</span><span class="w">${esc(x.title)}${who(x) ? ` <small>· ${esc(who(x))}</small>` : ''}</span></button>`).join('')
+      + (it.length > 3 ? `<button type="button" class="linkbtn hubmore" data-calhub="${k}">${esc(tl('{n} weitere', { n: it.length - 3 }))}</button>` : '');
+  };
+  const body = day(k0, tl('Heute')) + day(kOf(addDays(t, 1)), tl('Morgen'));
+  return `<div class="card hubcal"><div class="cardhead"><h4>${tl('Kalender')}</h4><button type="button" class="linkbtn" data-wir="cal">${tl('Öffnen')}</button></div>
+    <div class="hubweek">${strip}</div>${body || `<p class="note">${tl('Heute und morgen nichts geplant.')}</p>`}</div>`;
+}
 // child page: the Kita-Schließtage of this child
 function calKidHtml(k) {
   if (!calSee() || k.remote) return '';
@@ -841,6 +860,7 @@ document.addEventListener('click', e => {
   else if (d.caltoday) { CAL.date = kOf(today0()); CAL.menu = ''; CAL.scroll = null; CAL.span = 8; calRemember(); renderPanel(); }
   else if (d.calshift) calShift(+d.calshift);
   else if (d.calday) { CAL.view = 'day'; CAL.date = d.calday; CAL.menu = ''; CAL.scroll = null; calRemember(); renderPanel(); }
+  else if (d.calhub) { CAL.view = 'day'; CAL.date = d.calhub; CAL.menu = ''; CAL.scroll = null; calRemember(); go({ type: 'wir', page: 'cal' }); }
   else if (d.calsel) { CAL.date = d.calsel; calRemember(); renderPanel(); }
   else if (d.callink) { CAL.link = calLinkDraft(d.callink === 'new' ? '' : d.callink); go({ type: 'wir', page: 'callink' }); }
   else if (d.clcolor) { calLinkRead(); CAL.link.color = d.clcolor; renderPanel(); }

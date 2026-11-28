@@ -24,6 +24,7 @@ window.DJUU_I18N.en = {
   'Aufzüge': 'Lifts', 'Für Kinder': 'For children', 'Für Erwachsene': 'For adults', 'Krabbel- & Spielgruppe': 'Baby & toddler group', 'PEKiP & Bewegung': 'PEKiP & movement',
   'Indoor, Klettern & Trampolin': 'Indoor, climbing & trampolines', 'Rodeln & Eislaufen': 'Sledging & ice skating', 'Sprachen, Kreatives & Nachhilfe': 'Languages, arts & tutoring',
   'Café oder Restaurant mit Spielecke': 'Café or restaurant with a play corner',
+  '{n} weitere': '{n} more', 'Öffnen': 'Open', 'Heute und morgen nichts geplant.': 'Nothing planned for today or tomorrow.', 'Alle Listen ({n})': 'All lists ({n})', 'Alle Listen': 'All lists',
   'Hundewiese in der Nähe': 'Dog park nearby', 'Spielplatz mit Hundewiese daneben': 'Playground with a dog park next to it', 'Einkehren nach der Hundewiese': 'A café stop after the dog park',
   'In der ganzen Anlage sind Hunde verboten.': 'Dogs are not allowed anywhere in this park.',
   'In der ganzen Anlage sind Hunde verboten, außer Blinden- und Führhunde.': 'Dogs are not allowed anywhere in this park, except guide and assistance dogs.',

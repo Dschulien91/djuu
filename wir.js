@@ -150,10 +150,6 @@ function wirHub() {
   const over = all > slots, room = over ? slots - 1 : all, h = Math.min(humans.length, room), dg = room - h;
   const more = over ? [`<button type="button" class="avbtn" data-wir="people" aria-label="${tl('Alle anzeigen')}"><span class="av more">+${all - room}</span></button>`] : [];
   const shown = humans.slice(0, h).concat(dg ? [`<span class="avsep" aria-hidden="true"></span>`].concat(pets.slice(0, dg)) : [], more);
-  const shop = perm('shop'), err = perm('errands'), cal = typeof calSee === 'function' && calSee() ? perm('cal') : 'none';
-  const n = openItems('').length, e = store.errands.filter(x => x.state !== 'gekauft').length;
-  const lists = typeof listsSee === 'function' && listsSee();
-  const tile = (open, icon, title, n_) => `<button type="button" class="tile" data-wir="${open}"><span class="navic">${svg(icon)}</span>${n_ ? `<span class="n">${n_}</span>` : ''}<b>${title}</b><small>${signedIn() ? tl('Gemeinsam') : tl('Auf diesem Gerät')}</small></button>`;
   const placesSub = store.places.filter(p => p.mine !== false).map(p => tl(p.name)).slice(0, 3).join(', ');
   const me = meAdult();
   return `${wirHeadHtml()}${reloginHint()}
@@ -162,8 +158,8 @@ function wirHub() {
       <div class="avrow">${shown.join('')}
         ${isAdmin() ? `<button type="button" class="avbtn" data-wir="add" aria-label="${tl('Person hinzufügen')}"><span class="av add">${svg('plus')}</span></button>` : ''}</div>
       <p class="note">${count || tl('Noch niemand eingetragen.')}</p></div>
-    ${typeof calTodayHtml === 'function' ? calTodayHtml() : ''}
-    ${shop !== 'none' || err !== 'none' || cal !== 'none' ? `<div class="tiles">${shop !== 'none' ? tile('shop', 'cart', tl('Einkauf'), n) : ''}${err !== 'none' ? tile('errands', 'list', tl('Besorgungen'), e) : ''}${cal !== 'none' ? tile('cal', 'cal', tl('Kalender'), 0) : ''}${lists ? tile('lists', 'check', tl('Listen'), 0) : ''}</div>` : ''}
+    ${typeof calHubCard === 'function' ? calHubCard() : ''}
+    ${typeof wirListsCard === 'function' ? wirListsCard() : ''}
     ${typeof calTipHtml === 'function' ? calTipHtml() : ''}
     ${ferienCard(9999, true)}
     <div class="card navlist">

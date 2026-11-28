@@ -32,18 +32,37 @@ const dueText = due => {
   return diff === 0 ? tl('heute') : diff === 1 ? tl('morgen') : tl('bis {date}', { date: d.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' }) });
 };
 
+// the short state of a list ("6 offen", "4 von 10 eingepackt", "3 frei" …)
+function listSub(l) {
+  const it = listItems(l.id), open = it.filter(i => !i.done);
+  if (l.kind === 'pack') return it.length ? tl('{n} von {m} eingepackt', { n: it.length - open.length, m: it.length }) : tl('Noch leer');
+  if (l.kind === 'todo') { const mine = open.filter(i => i.assignee === meId()).length; return [open.length ? tl('{n} offen', { n: open.length }) : tl('Alles erledigt'), mine ? tl('{n} für dich', { n: mine }) : ''].filter(Boolean).join(' · '); }
+  if (l.kind === 'wish') return wishSub(l);
+  return open.length ? tl('{n} offen', { n: open.length }) : tl('Noch leer');
+}
+// Wir hub: every list in one card. The main shopping list and Besorgungen (the family's main to-do list) first, then the
+// active lists in their order (at most 4, the rest under "Alle Listen"). Counts as calm text, no badges.
+function wirListsCard() {
+  const shop = perm('shop') !== 'none', err = perm('errands') !== 'none', lists = typeof listsSee === 'function' && listsSee();
+  if (!shop && !err && !lists) return '';
+  const row = (attrs, icon, name, sub) => `<li><button type="button" class="prow" ${attrs}><span class="navic">${svg(icon)}</span><span class="navtx"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${svg('next')}</button></li>`;
+  const rows = [];
+  if (shop) { const n = openItems('').length; rows.push(row('data-wir="shop"', 'cart', tl('Einkauf'), n ? tl('{n} offen', { n }) : tl('Noch leer'))); }
+  if (err) { const n = store.errands.filter(x => x.state !== 'gekauft').length; rows.push(row('data-wir="errands"', 'list', tl('Besorgungen'), n ? tl('{n} offen', { n }) : tl('Alles erledigt'))); }
+  const active = lists ? store.lists.filter(l => !l.archived && listPerm(l) !== 'none').sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.at - b.at) : [];
+  for (const l of active.slice(0, 4)) rows.push(row(`data-listopen="${esc(l.id)}"`, LIST_KINDS().find(k => k[0] === l.kind)[2], l.name, listSub(l)));
+  const more = active.length > 4;
+  return `<div class="card hublists"><div class="cardhead"><h4>${tl('Listen')}</h4>${lists ? `<button type="button" class="linkbtn" data-wir="lists">${more ? tl('Alle Listen ({n})', { n: active.length }) : tl('Alle Listen')}</button>` : ''}</div>
+    <ol class="plist">${rows.join('')}</ol>
+    ${lists && canNewList() ? `<button type="button" class="linkbtn plus" data-listnew="1">${svg('plus')}${tl('Neue Liste')}</button>` : ''}</div>`;
+}
+
 // ---------- Wir › Listen ----------
 function listsView() {
   if (!listsSee()) return `${head(tl('Listen'))}<div class="empty"><b>${tl('Listen sind für dich nicht freigegeben.')}</b>${tl('Der Admin eures Wir kann sie für dich freigeben.')}</div>`;
   const me = meId();
   const row = (l, sub) => `<li><button type="button" class="prow" data-listopen="${esc(l.id)}"><span class="navic">${svg(LIST_KINDS().find(k => k[0] === l.kind)[2])}</span><span class="navtx"><b>${esc(l.name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${unsavedMark(l)}${svg('next')}</button></li>`;
-  const subOf = l => {
-    const it = listItems(l.id), open = it.filter(i => !i.done);
-    if (l.kind === 'pack') return it.length ? tl('{n} von {m} eingepackt', { n: it.length - open.length, m: it.length }) : tl('Noch leer');
-    if (l.kind === 'todo') { const mine = open.filter(i => i.assignee === me).length; return [open.length ? tl('{n} offen', { n: open.length }) : tl('Alles erledigt'), mine ? tl('{n} für dich', { n: mine }) : ''].filter(Boolean).join(' · '); }
-    if (l.kind === 'wish') return wishSub(l);
-    return open.length ? tl('{n} offen', { n: open.length }) : tl('Noch leer');
-  };
+  const subOf = listSub;
   const sec = (title, sub, rows) => rows.length ? `<div class="sec"><h4>${title}${sub ? `<small>${sub}</small>` : ''}</h4><ol class="card plist">${rows.join('')}</ol></div>` : '';
   const shop = perm('shop') !== 'none', todo = perm('errands') !== 'none';
   const mainN = shop ? openItems('').length : 0;
