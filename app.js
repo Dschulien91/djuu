@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '0.78';
+const VERSION = '0.79';
 const CONTACT = window.DJUU_CONTACT || {}; // config.js: reports and feedback stay hidden until an address is set
 // Logo on light backgrounds, as specified in the design PDF.
 const LOGO = `<span class="logo" role="img" aria-label="djuu"><span style="color:#6B4EE6">d</span><span style="color:#0E8F84">j</span><span style="color:#D6336C">u</span><span style="color:#CC6A00">u</span>
@@ -1270,7 +1270,7 @@ async function renderPanel() {
   else if (v.type === 'card') body.innerHTML = cardView(v.id);
   else if (v.type === 'filters') body.innerHTML = filtersView();
   else if (v.type === 'area') { body.innerHTML = areaView(); bindAreaMini(); }
-  else if (v.type === 'ferien') body.innerHTML = ferienView();
+  else if (v.type === 'ferien') body.innerHTML = ferienView(v);
   else if (v.type === 'draw') body.innerHTML = drawView();
   else if (v.type === 'search') { body.innerHTML = searchView(); if ($('#radMini')) bindAreaMini(); }
   else if (v.type === 'sos') body.innerHTML = sosView(v.kind);
@@ -3007,17 +3007,65 @@ function ideaPlaces(pairs, kids) {
   return places.filter(p => pairs.some(([g, t]) => p.tags.has(t) && memberOf(p, GROUP[g])) && p.named && fits(p) && areaOk(p))
     .map(p => [dist(o, [p.lat, p.lon]), p]).sort((a, b) => (!!b[1].f.tipp - !!a[1].f.tipp) || a[0] - b[0]).slice(0, 4);
 }
-function ferienView() {
-  const b = nextBreak();
+// Kitas have their own closing days, not the school holidays: the next "Kita zu" of the calendar (Wir › Kalender), within
+// `within` days or running: { id, name, from, to, running, days, names } (names: the children it is entered for)
+function nextKitaBreak(within = 60) {
+  if (!Array.isArray(store.cal)) return null;
+  const t = today0(), k = localYmd(t), isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
+  const endOf = e => (isDay(e.end) && e.end >= e.date ? e.end : e.date);
+  const list = store.cal.filter(e => e.kind === 'closed' && isDay(e.date) && endOf(e) >= k).sort((a, b) => a.date.localeCompare(b.date));
+  const e = list[0]; if (!e) return null;
+  const from = new Date(e.date + 'T00:00'), to = new Date(endOf(e) + 'T00:00'), days = Math.round((from - t) / 864e5);
+  if (days > within) return null;
+  const ids = [...new Set(list.filter(x => x.date === e.date && endOf(x) === endOf(e)).flatMap(x => x.kids || []))];
+  const names = ids.map(id => (typeof memberById === 'function' && memberById(id)?.name) || '').filter(Boolean);
+  return { id: e.id, name: tl('Kita zu'), from, to, running: e.date <= k, days, names };
+}
+function kitaBreakById(id) {
+  const e = (store.cal || []).find(x => x.id === id && x.kind === 'closed'); if (!e) return null;
+  const nb = nextKitaBreak(9999);
+  if (nb && nb.id === id) return nb;
+  const t = today0(), from = new Date(e.date + 'T00:00'), to = new Date((e.end && e.end >= e.date ? e.end : e.date) + 'T00:00');
+  return { id, name: tl('Kita zu'), from, to, running: from <= t, days: Math.round((from - t) / 864e5), names: [] };
+}
+const breakWhen = b => b.running ? `${tl('Noch bis')} ${fmtD(b.to)}` : b.days === 1 ? tl('Ab morgen') : b.days === 0 ? tl('Ab heute') : `${tl('In')} ${b.days} ${tl('Tagen, ab')} ${fmtD(b.from)}`;
+function kitaCard(kb) {
+  const who = kb.names.join(', ');
+  return `<button type="button" class="askcard ferien" data-kitaferien="${esc(kb.id)}"><div><b>${esc(kb.name)}${who ? ` (${esc(who)})` : ''}: ${esc(breakWhen(kb))}</b><span>${esc(tl('Ideen für ') + (who || tl('die freien Tage')))}</span></div>${svg('star')}</button>`;
+}
+// small children without any Kita closing day entered: a calm card, until it is closed or a closing day is entered
+function kitaHintCard() {
+  if (store.prompted?.kitaHint || typeof calSee !== 'function' || !calSee() || !calEdit()) return '';
+  return `<div class="askcard ferien kitahint"><div><b>${tl('Wann hat eure Kita zu?')}</b><span>${tl('Tragt die Schließtage ein. Djuu erinnert euch dann rechtzeitig und schlägt Ideen vor.')}</span>
+    <button type="button" class="linkbtn strong" data-calnew="closed">${tl('Schließtage eintragen')}</button></div><button type="button" class="round sm" data-kitahintx="1" aria-label="${tl('Ausblenden')}">${svg('close')}</button></div>`;
+}
+// Wir: one reminder at a time. School children: the school holidays; Kita children: their Kita's own closing days (the
+// school calendar does not apply to them); whichever comes first.
+function wirRemindCard() {
+  const kids = familyAges().filter(k => k.months >= 0);
+  const school = kids.some(k => k.months >= 72), small = kids.some(k => k.months < 72);
+  const sb = school ? nextBreak() : null, kb = small ? nextKitaBreak() : null;
+  if (kb && (!sb || kb.from <= sb.from)) return kitaCard(kb);
+  if (sb) return ferienCard(9999, true);
+  if (small && !(store.cal || []).some(e => e.kind === 'closed')) return kitaHintCard();
+  return '';
+}
+function ferienView(v = {}) {
+  const kita = v.kita ? kitaBreakById(v.kita) : null;
+  const b = kita || nextBreak();
   if (!b) return `${head(tl('Ferien'))}<div class="empty"><b>${breaksFailed ? tl('Die Ferientermine ließen sich gerade nicht laden.') : tl('Keine Ferientermine bekannt.')}</b></div>`;
   const kids = familyAges().filter(k => k.months >= 0), school = kids.filter(k => k.months >= 72), small = kids.filter(k => k.months < 72);
   const state = STATES[store.profile.state || 'DE-HH'];
-  const range = `${fmtD(b.from)} ${tl('bis')} ${fmtD(b.to)}`;
+  const range = +b.from === +b.to ? fmtD(b.from) : `${fmtD(b.from)} ${tl('bis')} ${fmtD(b.to)}`;
   const offers = OFFERS.filter(o => (o.kind === 'termin' || o.kind === 'kurs') && o.audience !== 'erwachsene' && offerFits(o) !== false && offerInArea(o)).map(o => {
     for (let d = new Date(Math.max(b.from, today0())); d <= b.to; d.setDate(d.getDate() + 1)) if (occursOn(o, d)) return [new Date(d), o];
     return null;
   }).filter(Boolean).sort((x, y) => x[0] - y[0]);
   const sections = SEASON_IDEAS(b.from.getMonth()).map(([title, ...pairs]) => [title, ideaPlaces(pairs, kids)]).filter(([, l]) => l.length);
+  if (kita) return `${head(esc(kita.names.length ? `${kita.name} (${kita.names.join(', ')})` : kita.name), esc(range))}
+    <div class="sec"><h4>${tl('Termine in dieser Zeit')}</h4>${offers.length ? `<ol class="list">${offers.slice(0, 6).map(([d, o]) => offerItem(o, d)).join('')}</ol>` : `<p class="muted text">${tl('Noch keine passenden Termine in dieser Zeit.')}</p>`}</div>
+    ${sections.map(([title, list]) => `<div class="sec"><h4>${esc(title)}</h4><ol class="list">${list.map(([d, p]) => itemHtml(p, d)).join('')}</ol></div>`).join('')}
+    <p class="note">${tl('Sortiert nach Djuu-Tipps und Entfernung')}${kids.length ? tl(', passend zum Alter, soweit bekannt') : ''}.</p>`;
   return `${head(esc(b.name), `${esc(range)} · ${esc(state)}`)}
     ${school.length ? `<p class="text">${tl('Schulfrei für')} ${esc(school.map(k => k.name).join(', '))}.${small.length ? ` ${esc(small.length === 1 ? tl('{names} ist noch nicht in der Schule: Prüft die Schließzeiten eurer Kita.', { names: small[0].name }) : tl('{names} sind noch nicht in der Schule: Prüft die Schließzeiten eurer Kita.', { names: small.map(k => k.name).join(', ') }))}` : ''}</p>` : small.length ? `<p class="text">${tl('Noch kein Schulkind dabei, aber Ausflugsziele werden voller und viele Kurse pausieren. Prüft die Schließzeiten eurer Kita.')}</p>` : ''}
     <div class="sec"><h4>${tl('Termine in dieser Zeit')}</h4>${offers.length ? `<ol class="list">${offers.slice(0, 6).map(([d, o]) => offerItem(o, d)).join('')}</ol>${offers.length > 6 ? `<p class="note">${tl('und {n} weitere', { n: nf.format(offers.length - 6) })}</p>` : ''}` : `<p class="muted text">${tl('Noch keine Termine bekannt. Viele Anbieter veröffentlichen ihr Ferienprogramm erst kurz vorher.')}</p>`}</div>
@@ -3307,6 +3355,8 @@ document.addEventListener('click', async e => {
   else if (ds.open === 'evplace') { EV.placeTab = ''; go({ type: 'evplace' }); }
   else if (ds.open === 'evdistricts') { EV.pending = new Set(EV.place.districts); EV.dq = ''; go({ type: 'evdistricts' }); }
   else if (ds.open === 'ferien') go({ type: 'ferien' });
+  else if (ds.kitaferien) go({ type: 'ferien', kita: ds.kitaferien });
+  else if (ds.kitahintx) { store.prompted.kitaHint = Date.now(); save(); renderPanel(); }
   else if (ds.area === 'all') { setArea({ type: 'all' }, false); renderPanel(); }
   else if (ds.radius) { const a = state.area; setArea({ type: 'radius', r: +ds.radius, center: a.type === 'radius' ? a.center : state.me ? 'me' : [map.getCenter().lat, map.getCenter().lng] }); renderPanel(); }
   else if (ds.center === 'me') { locate(false); setArea({ type: 'radius', r: state.area.r || 2000, center: 'me' }); renderPanel(); if (!state.me) toast(tl('Wir suchen deinen Standort …')); }

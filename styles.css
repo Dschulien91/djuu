@@ -1451,3 +1451,6 @@ a.tel svg.i { width: 15px; height: 15px; }
 .hubrow .w small { font-weight: 400; color: var(--muted); }
 .card.hublists .plist { padding: 0; }
 .card.hublists .linkbtn.plus { color: var(--brand); font-weight: 700; text-decoration: none; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; }
+
+.askcard.kitahint { align-items: flex-start; cursor: default; }
+.askcard.kitahint .linkbtn.strong { color: var(--brand); font-weight: 700; text-decoration: none; padding: 8px 0 0; min-height: 40px; }

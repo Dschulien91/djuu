@@ -43,6 +43,7 @@ window.DJUU_I18N.en = {
   '{n} Aufzüge in Betrieb': '{n} lifts working', 'Aufzug, Status gerade unbekannt': 'lift, status unknown right now', 'stufenlos': 'step-free',
   'kein Aufzug, nicht stufenlos': 'no lift, not step-free',
   'Weitere Lokale': 'More cafés and restaurants', 'Spielplätze': 'Playgrounds', 'Drinnen spielen': 'Play indoors', 'Essen mit Kindern': 'Eating out with children', 'Wickeln & WC': 'Changing & toilets',
+  'die freien Tage': 'the days off', 'Ausblenden': 'Hide', 'Ab heute': 'From today', 'Wann hat eure Kita zu?': 'When is your nursery closed?', 'Tragt die Schließtage ein. Djuu erinnert euch dann rechtzeitig und schlägt Ideen vor.': 'Enter the closing days. Djuu then reminds you in time and suggests ideas.', 'Noch keine passenden Termine in dieser Zeit.': 'No fitting events in this time yet.',
   'Nächste Hundewiese:': 'Nearest dog park:', 'Hunde dürfen nicht auf den Spielplatz.': 'Dogs are not allowed on the playground.',
   'Musik': 'Music', 'Babyschwimmen': 'Baby swimming', 'Babymassage': 'Baby massage', 'Kreativ': 'Arts & crafts', 'Spielen & Medien': 'Games & media',
   'Sport & Toben': 'Sport & active play', 'Elternthemen': 'Parenting topics', 'Eltern-Café': 'Parents’ café', 'Geburtsvorbereitung': 'Antenatal classes',
