@@ -55,11 +55,12 @@ const SPECS = {
       const p = { name: (x.name || '').slice(0, 30) || (x._kind === 'kid' ? tl('Kind') : x._kind === 'dog' ? '' : tl('Erwachsene*r')), kind: x._kind, birth_ym: x.ym || '', birth_day: (String(x.ym || '').length === 7 && +x.d) || 0, birth_approx: !!x.approx, school: x.school || '', size: x.size || '', shoe: x.shoe || '', work: x.work || '', role: x.role || '' };
       // only values the server takes: #RRGGBB and data:image/...;base64 (anything else is sent as empty)
       if (typeof canEditLooks !== 'function' || canEditLooks(x)) Object.assign(p, { color: /^#[0-9a-f]{6}$/i.test(x.color || '') ? x.color : '', photo: safePhoto(x.photo) });
+      if (x._kind === 'kid') p.checkups = checkupsOf(x.checkups); // Vorsorge (never sent to or by helpers: they get no children's records)
       return p;
     },
     keep: s => s.account, // members with an account leave only through the server routes
     setAll(rs) {
-      const kid = r => ({ id: r.id, name: r.name, ym: r.birth_ym, d: r.birth_day ? String(r.birth_day) : '', approx: !!r.birth_approx, school: r.school, size: r.size, shoe: r.shoe, color: r.color || '', photo: r.photo || '' });
+      const kid = r => ({ id: r.id, name: r.name, ym: r.birth_ym, d: r.birth_day ? String(r.birth_day) : '', approx: !!r.birth_approx, school: r.school, size: r.size, shoe: r.shoe, color: r.color || '', photo: r.photo || '', checkups: checkupsOf(r.checkups) });
       const lvl = v => v || 'edit';
       store.profile.adults = rs.filter(r => r.kind === 'adult').map(r => ({ id: r.id, name: r.name, work: r.work, role: r.role || '', color: r.color || '', photo: r.photo || '', account: !!r.user, user: r.user || '', grp: r.grp || 'family', admin: !!r.is_admin,
         perms: { shop: lvl(r.perm_shop), errands: lvl(r.perm_errands), cal: lvl(r.perm_cal), saved: lvl(r.perm_saved), care: careLevel(r) }, until: r.access_until ? String(r.access_until).slice(0, 10) : '', email: r.email || '', at: when(r.created) }));
@@ -110,6 +111,17 @@ const SPECS = {
         contacts: Array.isArray(r.emergency_contacts) ? r.emergency_contacts.filter(c => c && typeof c === 'object') : [], consentBy: r.consent_by || '', consentAt: r.consent_at || '', at: when(r.updated) }));
     },
   },
+  // the family's important contacts (Kita, Kinderarzt, Babysitter …): everyone in the Wir reads them, the family group writes
+  contacts: {
+    local: () => store.contacts || [], key: x => x.id, newId: x => x.id,
+    canEdit: () => typeof canEditFamily !== 'function' || canEditFamily(),
+    payload: x => ({ name: (x.name || '').slice(0, 60) || tl('Kontakt'), role: ['kita', 'arzt', 'babysitter', 'familie', 'other'].includes(x.role) ? x.role : 'other',
+      phone: (x.phone || '').slice(0, 40), email: (x.email || '').slice(0, 120), address: (x.address || '').slice(0, 160), note: (x.note || '').slice(0, 300), kid: memberRef(x.kid), sort: +x.sort || 0 }),
+    setAll(rs) {
+      store.contacts = rs.map(r => ({ id: r.id, name: r.name || '', role: r.role || 'other', phone: r.phone || '', email: r.email || '', address: r.address || '', note: r.note || '',
+        kid: r.kid || '', sort: r.sort || 0, at: when(r.created), ...(r._unsaved ? { unsaved: r._unsaved } : {}) }));
+    },
+  },
   errands: {
     local: () => store.errands, key: x => x.id, newId: x => x.id,
     payload: x => ({ title: x.title, link: x.link || '', for_member: memberRef(x.for), price: x.price || '', note: x.note || '', state: x.state || 'idee', added_by: memberRef(x.by) }),
@@ -158,6 +170,13 @@ const SPECS = {
   },
 };
 const COLLS = Object.keys(SPECS);
+// Vorsorge of a child: { U1 … U9, U7a: 'YYYY-MM-DD' | true } (the server cleans it the same way)
+const CHECKUP_KEYS = ['U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7', 'U7a', 'U8', 'U9'];
+function checkupsOf(v) {
+  const o = v && typeof v === 'object' && !Array.isArray(v) ? v : {}, out = {};
+  for (const k of CHECKUP_KEYS) if (o[k] === true || /^\d{4}-\d{2}-\d{2}$/.test(o[k] || '')) out[k] = o[k];
+  return out;
+}
 // who gives a wish: at most 6 of { name, member, by, at } (the server cleans them the same way)
 function giversOf(v) {
   return (Array.isArray(v) ? v : []).filter(g => g && typeof g === 'object' && String(g.name || '').trim()).slice(0, 6)
@@ -175,7 +194,7 @@ const AREA_OF_COLL = { shop_memory: 'shop', errands: 'errands', saved_offers: 's
 // collections the server does not have (yet, e.g. before an update): nothing is written there, the phone keeps its own data
 const MISSING = new Set();
 const canEditArea = a => typeof perm !== 'function' || perm(a) === 'edit';
-const canWrite = coll => !MISSING.has(coll) && !SPECS[coll].readOnly
+const canWrite = coll => !MISSING.has(coll) && !SPECS[coll].readOnly && (!SPECS[coll].canEdit || SPECS[coll].canEdit())
   && (SPECS[coll].area ? canEditArea('shop') || canEditArea('errands') : !AREA_OF_COLL[coll] || canEditArea(AREA_OF_COLL[coll]));
 // the kind of a list ('' for the main shopping list)
 const listKindOf = id => (id && (store.lists || []).find(l => l.id === id)?.kind) || '';
@@ -617,7 +636,7 @@ function wirGone(kind, date) {
 // everything of the family on this phone (lists, people, places, news); map, language, area and filters stay
 function wipeFamilyData() {
   Object.assign(store.shop, { items: [], history: {}, learned: {}, rank: {}, trips: 0, seq: [] });
-  store.errands = []; store.savedOffers = []; store.favorites = []; store.favBy = {}; store.places = []; store.fit = null; store.cal = []; store.lists = []; store.kidCare = []; store.wirFounder = '';
+  store.errands = []; store.savedOffers = []; store.favorites = []; store.favBy = {}; store.places = []; store.fit = null; store.cal = []; store.lists = []; store.kidCare = []; store.contacts = []; store.wirFounder = '';
   store.profile.adults = []; store.profile.kids = []; store.profile.dogList = []; store.profile.me = null; store.profile.expecting = '';
   store.wirPhoto = ''; store.news = []; store.newsSince = 0; store.newsOff = []; store.blocksSeen = {}; store.onboarded = false;
   outbox = []; shadow = {}; unsaved = {}; for (const k of Object.keys(RECS)) delete RECS[k];

@@ -4,6 +4,7 @@ followed lists with push messages (members.follow_lists, push_queue), wish lists
 children's sizes, push topic 'wish' and its reminder scan), linked calendars (cal_links: rules, hidden address, host
 allowlist, 5 per person, cleanup when someone leaves; the iCalendar reader djuu_ics.js through a test route), including permission attacks
 (helper, expired helper, other Wir, stranger).
+Also the family's important contacts (contacts) and the children's Vorsorge (members.checkups, never seen by helpers).
 Run like test_api.py: python3 test_family_api.py http://<container-ip>:8090 <admin-email> <admin-password>
 Creates throwaway users and Wirs and deletes everything it created at the end (also when a check crashes)."""
 import datetime
@@ -666,9 +667,114 @@ try:
     s, x = call('DELETE', f'{LINKS}/{LB}', B)
     check('cal_links: the owner deletes a link', s == 204 and call('GET', f'{LINKS}/{LB}', A)[0] == 404, (s, x))
 
+    # ---------------- Wichtige Kontakte (contacts, migration 1764200000) ----------------
+    CT = '/api/collections/contacts/records'
+    kita = {'family': FAM, 'name': 'Kita Sonnenschein', 'role': 'kita', 'phone': '040 123456', 'email': 'kita@example.invalid', 'address': 'Weg 1, 20253 Hamburg',
+            'note': 'Mo–Fr 7–17 Uhr, Türcode 4711', 'kid': KID, 'sort': 1}
+    s, c1 = create(CT, A, kita)
+    check('contacts: admin adds the Kita with phone, hours, door code and the child', s == 200 and c1.get('kid') == KID and c1.get('note') == kita['note'], (s, c1))
+    s, c2 = create(CT, B, {'family': FAM, 'name': 'Dr. Weiß', 'role': 'arzt', 'phone': '+49 40 999'})
+    check('contacts: family member adds the Kinderarzt', s == 200, (s, c2))
+    CT1, CT2 = c1.get('id'), c2.get('id')
+    s, x = call('PATCH', f'{CT}/{CT1}', B, {'phone': '040 654321'})
+    check('contacts: family member changes a contact', s == 200 and x.get('phone') == '040 654321', (s, x))
+    l = items(CT, H)
+    check('contacts: the helper reads them (a babysitter needs the Kita number)', l is not None and {CT1, CT2} <= {r['id'] for r in l}, l)
+    s, x = call('GET', f'{CT}/{CT1}?expand=kid', H)
+    check('contacts: … but never the child\'s record through expand', s == 200 and not (x.get('expand') or {}).get('kid'), (s, x))
+    s, x = create(CT, H, {'family': FAM, 'name': 'Meine Nummer', 'role': 'other'})
+    check('contacts: the helper cannot add one', s in REFUSED, (s, x))
+    s, x = call('PATCH', f'{CT}/{CT1}', H, {'phone': '0'})
+    check('contacts: … nor change one', s in REFUSED, (s, x))
+    s, x = call('DELETE', f'{CT}/{CT2}', H)
+    check('contacts: … nor delete one', s in REFUSED, (s, x))
+    check('contacts: stranger and other Wir see nothing', items(CT, X) == [] and items(CT, D) == [], '')
+    s, x = call('GET', f'{CT}/{CT1}', D)
+    check('contacts: other Wir cannot open one by id', s == 404, (s, x))
+    s, x = create(CT, D, {'family': FAM, 'name': 'Fremd', 'role': 'other'})
+    check('contacts: other Wir cannot write into this Wir', s in REFUSED, (s, x))
+    s, x = call('PATCH', f'{CT}/{CT1}', D, {'name': 'X'})
+    check('contacts: other Wir cannot change one', s in REFUSED, (s, x))
+    s, x = call('PATCH', f'{CT}/{CT1}', A, {'family': FAM2})
+    check('contacts: a contact cannot move to another Wir', s in REFUSED, (s, x))
+    for bad, why in (({'kid': KID2}, 'the child must be of the same Wir'), ({'kid': MB}, '… and a child, not an adult'), ({'role': 'chef'}, 'unknown role'),
+                     ({'name': 'x' * 61}, 'name at most 60'), ({'phone': '1' * 41}, 'phone at most 40'), ({'email': 'kein-mail'}, 'e-mail must look like one'),
+                     ({'email': 'a@b.de' + 'x' * 120}, 'e-mail at most 120'), ({'address': 'x' * 161}, 'address at most 160'), ({'note': 'x' * 301}, 'note at most 300'), ({'name': ''}, 'a name is needed')):
+        s, x = create(CT, A, {**kita, **bad})
+        check(f'contacts: {why}', s in REFUSED, (s, x))
+    s, x = call('PATCH', f'{CT}/{CT1}', A, {'kid': KID2})
+    check('contacts: the child cannot be changed to another Wir\'s child', s in REFUSED, (s, x))
+    s, kid3 = create('/api/collections/members/records', A, {'family': FAM, 'name': 'Ole', 'kind': 'kid', 'birth_ym': '2024'})
+    s, c3 = create(CT, A, {'family': FAM, 'name': 'Oma Rita', 'role': 'familie', 'phone': '0171 1', 'kid': kid3.get('id')})
+    s2, x = call('DELETE', f"/api/collections/members/records/{kid3.get('id')}", A)
+    s3, x3 = call('GET', f"{CT}/{c3.get('id')}", A)
+    check('contacts: removing the child keeps the contact, without the child', s2 == 204 and s3 == 200 and x3.get('kid') == '', (s2, s3, x3))
+    # deleting the Wir deletes its contacts (the account route deletes the families record: cascade)
+    Z = mkuser('Z')
+    s, fz = call('POST', '/api/djuu/family', Z, {'myName': 'Zora'})
+    s, cz = create(CT, Z, {'family': fz.get('family'), 'name': 'Kita Z', 'role': 'kita'})
+    call('DELETE', f"/api/collections/families/records/{fz.get('family')}", SU)
+    check('contacts: deleting the Wir deletes its contacts', s == 200 and call('GET', f"{CT}/{cz.get('id')}", SU)[0] == 404, (s, cz))
+
+    # ---------------- Vorsorge (members.checkups, migration 1764200000) ----------------
+    tomorrow2 = ymd(datetime.date.today() + datetime.timedelta(days=3))
+    s, x = call('PATCH', f'/api/collections/members/records/{KID}', A, {'checkups': {'U1': True, 'U2': '2021-05-12', 'X9': True, 'U3': tomorrow2, 'U4': '2021-02-31', 'U5': 'bald'}})
+    check('checkups: admin marks U1 and U2 done; unknown keys, future and impossible days are dropped', s == 200 and x.get('checkups') == {'U1': True, 'U2': '2021-05-12'}, (s, x))
+    s, x = call('PATCH', f'/api/collections/members/records/{KID}', B, {'checkups': {'U1': True, 'U2': '2021-05-12', 'U3': '2021-06-20', 'U7a': True}})
+    check('checkups: a family adult writes them', s == 200 and x.get('checkups') == {'U1': True, 'U2': '2021-05-12', 'U3': '2021-06-20', 'U7a': True}, (s, x))
+    s, x = call('GET', f'/api/collections/members/records/{KID}', B)
+    check('checkups: the family reads them', s == 200 and (x.get('checkups') or {}).get('U3') == '2021-06-20', (s, x))
+    l = items('/api/collections/members/records?perPage=100', H)
+    check('checkups: the helper gets no child record, no checkups', l is not None and all(m.get('kind') == 'adult' for m in l) and 'checkups' not in json.dumps([m for m in l if m.get('checkups')]), l)
+    s, x = call('GET', f'/api/collections/members/records/{KID}', H)
+    check('checkups: the helper cannot open the child by id', s == 404, (s, x))
+    s, kk = call('GET', '/api/djuu/kids', H)
+    check('checkups: /api/djuu/kids sends the helper name, age and sizes only', s == 200 and kk.get('kids') and all(set(k) == {'id', 'name', 'min', 'max', 'size', 'shoe'} for k in kk['kids']), (s, kk))
+    s, x = call('GET', f'{CT}?expand=kid&perPage=50', H)
+    hits = [r for r in (x.get('items', []) if isinstance(x, dict) else []) if (r.get('expand') or {}).get('kid')]
+    check('checkups: not through expand either (contacts with expand=kid)', s == 200 and not hits and '2021-06-20' not in json.dumps(x), (s, hits))
+    s, x = call('GET', f'/api/collections/shop_items/records?expand=added_by,assignee&perPage=200', H)
+    check('checkups: … nor through other relations (shop_items expand)', s == 200 and '2021-06-20' not in json.dumps(x), s)
+    s, x = call('PATCH', f'/api/collections/members/records/{KID}', H, {'checkups': {'U4': True}})
+    check('checkups: the helper cannot write them', s in REFUSED, (s, x))
+    s, x = call('PATCH', f'/api/collections/members/records/{MH}', H, {'checkups': {'U1': True}})
+    check('checkups: only on children (not on the own adult record)', s == 400, (s, x))
+    s, x = call('PATCH', f'/api/collections/members/records/{MB}', A, {'checkups': {'U1': True}})
+    check('checkups: … also not set by an admin on an adult', s == 400, (s, x))
+    s, x = call('PATCH', f'/api/collections/members/records/{KID}', D, {'checkups': {'U4': True}})
+    check('checkups: other Wir cannot write them', s in REFUSED, (s, x))
+    s, x = call('PATCH', f'/api/collections/members/records/{KID}', B, {'checkups': {}})
+    check('checkups: emptied again', s == 200 and not x.get('checkups'), (s, x))
+    call('PATCH', f'/api/collections/members/records/{KID}', B, {'checkups': {'U1': True, 'U3': '2021-06-20'}})
+
+    # export: contacts go out like the other collections; helpers get contacts but never the checkups
+    def raw_get(path, token=None):
+        for _ in range(6):  # waits out the server's request rate limit (the export's own limit is per person and 20 s)
+            req = urllib.request.Request(BASE + path, headers={'Authorization': token} if token else {})
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r: return r.status, r.read().decode()
+            except urllib.error.HTTPError as e:
+                st, body = e.code, e.read().decode()
+                if st != 429: return st, body
+                time.sleep(5.2)
+        return st, body
+    st, txt = raw_get('/api/djuu/export', B)
+    exb = json.loads(txt) if st == 200 else {}
+    cts = exb.get('wir', {}).get('collections', {}).get('contacts', [])
+    kidrec = [m for m in exb.get('wir', {}).get('collections', {}).get('members', []) if m.get('id') == KID]
+    check('export: the family\'s contacts are in it', st == 200 and {CT1, CT2} <= {c['id'] for c in cts}, (st, [c.get('id') for c in cts]))
+    check('export: the family gets the child\'s checkups', kidrec and (kidrec[0].get('checkups') or {}).get('U3') == '2021-06-20', kidrec)
+    st, txt = raw_get('/api/djuu/export', H)
+    exh = json.loads(txt) if st == 200 else {}
+    check('export (helper): the contacts, but no checkups', st == 200 and {CT1, CT2} <= {c['id'] for c in exh.get('wir', {}).get('collections', {}).get('contacts', [])}
+          and not any(m.get('checkups') for m in exh['wir']['collections'].get('members', [])) and '2021-06-20' not in txt and KID not in json.dumps(exh['wir']['collections'].get('members', [])), (st, txt[:300]))
+    st, txt = raw_get('/api/djuu/export', D)
+    check('export (other Wir): none of these contacts', st == 200 and 'Kita Sonnenschein' not in txt and CT1 not in txt, st)
+
     # ---------------- expired helper ----------------
     s, x = call('POST', '/api/djuu/member', A, {'id': MH, 'until': '2020-01-01'})
     check('admin ends the helper\'s access', s == 200, x)
+    check('expired helper: no contacts any more', items(CT, H) == [], '')
     check('expired helper: no lists, no entries, no emergency info', items('/api/collections/lists/records', H) == [] and items('/api/collections/shop_items/records', H) == []
           and items('/api/collections/kid_care/records', H) == [], '')
     s, x = create('/api/collections/shop_items/records', H, {'family': FAM, 'name': 'X', 'list': LT})

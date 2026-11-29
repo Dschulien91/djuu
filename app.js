@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '0.81';
+const VERSION = '0.82';
 const CONTACT = window.DJUU_CONTACT || {}; // config.js: reports and feedback stay hidden until an address is set
 // Logo on light backgrounds, as specified in the design PDF.
 const LOGO = `<span class="logo" role="img" aria-label="djuu"><span style="color:#6B4EE6">d</span><span style="color:#0E8F84">j</span><span style="color:#D6336C">u</span><span style="color:#CC6A00">u</span>
@@ -3044,6 +3044,7 @@ function kitaHintCard() {
 // - the Kita's own closing days, two weeks ahead (Kita children: the school calendar does not apply to them);
 // - the school holidays, three weeks ahead (school children only);
 // - a child's birthday three weeks ahead, and Christmas from 1 December: "Wunschliste anlegen?", only while there is none;
+// - the next U-Untersuchung of a child: when its window opens, and two weeks before it closes;
 // - Kita children without any closing day: "Wann hat eure Kita zu?" (last).
 const remindHtml = (key, title, sub, attrs) => `<div class="askcard ferien remind"><button type="button" class="rmain" ${attrs}><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</button><button type="button" class="round sm" data-remindx="${esc(key)}" aria-label="${tl('Ausblenden')}">${svg('close')}</button></div>`;
 const remindGone = key => !!(store.prompted?.remind || {})[key];
@@ -3085,6 +3086,8 @@ function wirRemindCard() {
       out.push({ at: new Date(t.getFullYear(), 11, 24), key: `xmas:${t.getFullYear()}`, html: k => remindHtml(k, tl('Bald ist Weihnachten'), one ? tl('Wunschliste für {name} anlegen?', { name: one.name || tl('Kind') }) : tl('Wunschliste anlegen?'), `data-wishnew="${esc(one ? one.id : '')}|xmas"`) });
     }
   }
+  // Vorsorge: the next U of a child when its window opens and two weeks before it closes (wir.js; family group only)
+  if (typeof uReminders === 'function') out.push(...uReminders(t));
   const first = out.filter(x => !remindGone(x.key)).sort((a, b) => a.at - b.at)[0];
   if (first) return first.html(first.key);
   if (small && !(store.cal || []).some(e => e.kind === 'closed')) return kitaHintCard();

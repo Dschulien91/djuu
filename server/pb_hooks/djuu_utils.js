@@ -149,5 +149,21 @@ function ageRange(ym, day) {
   return { min: months, max: months };
 }
 
-module.exports = { fail, handle, inTx, memberOf, ics, parseJson, PERMS, FULL, HELPER, cleanPerms, permsOf, makeAccount, linkUser, canSee, expired, leaveWir, founderOf, passFounder, retireFamilyCalendar, endOfDay, ageRange };
+// Vorsorge (members.checkups, migration 1764200000): { "U7": "YYYY-MM-DD" | true }, only on children. Unknown keys, days that
+// do not exist or lie in the future are dropped. Returns false when a non-child should get them (the request is refused).
+const CHECKUPS = ["U1", "U2", "U3", "U4", "U5", "U6", "U7", "U7a", "U8", "U9"];
+function cleanCheckups(record) {
+  let v = null;
+  try { v = JSON.parse(record.getString("checkups") || "null"); } catch (e) { v = null; }
+  if (!v || typeof v !== "object" || Array.isArray(v) || !Object.keys(v).length) { record.set("checkups", null); return true; }
+  if (record.getString("kind") !== "kid") return false;
+  const max = new Date(Date.now() + 36 * 3600e3).toISOString().slice(0, 10); // a day ahead: time zones
+  const day = (x) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x) && x <= max && new Date(x + "T00:00:00Z").toISOString().slice(0, 10) === x;
+  const out = {};
+  for (const k of CHECKUPS) if (v[k] === true || day(v[k])) out[k] = v[k];
+  record.set("checkups", Object.keys(out).length ? out : null);
+  return true;
+}
+
+module.exports = { fail, handle, inTx, memberOf, ics, parseJson, PERMS, FULL, HELPER, cleanPerms, permsOf, makeAccount, linkUser, canSee, expired, leaveWir, founderOf, passFounder, retireFamilyCalendar, endOfDay, ageRange, cleanCheckups };
 

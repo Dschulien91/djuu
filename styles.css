@@ -1457,3 +1457,39 @@ a.tel svg.i { width: 15px; height: 15px; }
 
 .askcard.remind { padding: 6px 8px 6px 14px; }
 .askcard.remind .rmain { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; border: 0; background: none; color: inherit; padding: 8px 0; min-height: 44px; font: inherit; }
+
+/* v0.82: Wir page – names under avatars, invited people, gear, quick add, "Was ist neu", contacts, Vorsorge */
+.card.people .avrow { gap: 8px 6px; }
+.avbtn.named, .avbtn.dogav { display: grid; justify-items: center; align-content: start; gap: 2px; width: 46px; max-width: 46px; border-radius: 12px; }
+.avbtn.named small { font-size: 11px; line-height: 1.25; color: var(--muted); max-width: 52px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.avbtn.named small.inv { font-style: italic; margin-top: -2px; }
+.avbtn.named.invited { width: 58px; max-width: 58px; }
+.avbtn.named.invited small { max-width: 58px; }
+.avbtn.invited .av.ghost { border: 2px dashed color-mix(in srgb, var(--brand) 40%, transparent); font-size: 17px; }
+.avbtn.invited .av.ghost svg.i { width: 18px; height: 18px; }
+.wirtop .wirgear { margin-left: auto; align-self: flex-start; }
+.typeline { margin: -4px 0 12px; color: var(--muted); font-size: 13.5px; }
+.card.hublists .hubadd { margin: 6px 0 2px; }
+.card.hublists .dupcard { margin: 6px 0 4px; }
+.navrow.closable { padding-right: 8px; }
+.navrow.closable .rowmain { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 0; min-height: 44px; color: inherit; font: inherit; text-align: left; }
+.card.wirnews { padding: 10px 14px 8px; margin: 0 0 12px; }
+.card.wirnews small { color: var(--muted); font-size: 12.5px; font-weight: 700; }
+.card.wirnews p { margin: 2px 0 0; line-height: 1.35; }
+.card.wirnews .linkbtn { display: block; padding: 4px 0; min-height: 32px; border: 0; background: none; color: var(--ink); font-weight: 600; font-size: 14.5px; text-align: left; text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--brand) 35%, transparent); text-underline-offset: 3px; }
+.ctlist { list-style: none; padding: 2px 14px; }
+.ctcard { padding: 10px 0; }
+.ctcard + .ctcard { border-top: 1px solid var(--line); }
+.cthead { display: flex; align-items: center; gap: 12px; }
+.ctacts { display: flex; flex-wrap: wrap; gap: 2px 16px; margin: 4px 0 0 48px; }
+.ctacts a.tel { overflow-wrap: anywhere; }
+.ctline { margin: 2px 0 0 48px; font-size: 14px; overflow-wrap: anywhere; }
+.card.unext { display: grid; gap: 2px; padding: 12px 14px; margin: 0 0 10px; }
+.card.unext small { color: var(--muted); font-size: 12.5px; font-weight: 700; }
+.urow .ukey { flex: none; width: 40px; font: 700 15px var(--font-display); color: var(--brand); }
+.urow .navtx small.ustate { font-weight: 600; }
+.urow.done .navtx small.ustate { color: #0B6B62; }
+.urow.now .navtx small.ustate { color: var(--brand); font-weight: 700; }
+.urow:disabled { opacity: 1; }
+.ulist .uedit { padding: 4px 0 12px; }
+.radiocards.kinds { margin: 0 0 12px; gap: 8px; }

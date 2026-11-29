@@ -87,6 +87,9 @@
     <li><b>Personen im Wir</b> (alles außer dem Namen freiwillig): Erwachsene mit Name, Rolle, Gruppe (Familie oder Helfer:in), Zugangsrechten, einem Enddatum für befristeten Zugang, Farbe, Foto, Arbeitszeiten und bei Personen mit eigenem Zugang der E-Mail-Adresse; Kinder mit Name, Geburtsjahr, Geburtsmonat oder ganzem Geburtsdatum (so genau, wie du es einträgst), Kita oder Schule, Kleider- und Schuhgröße, Farbe und Foto; Hunde mit Name und Foto.</li>
     <li><b>Gemeinsame Listen und Kalender:</b> Einkaufslisten mit dem, was ihr oft kauft, To-do- und Packlisten (freiwillig mit zuständiger Person und Datum), Besorgungen, Einträge im Familienkalender (zum Beispiel Bringen und Abholen), gemerkte Orte und Termine, jeweils mit der Person, die es eingetragen hat, und welche Listen du verfolgst.</li>
     <li><b>Notfall-Infos</b> (freiwillig, nur mit ausdrücklicher Einwilligung): zu einem Kind Allergien, Medikamente, Kinderarzt, Hinweise und Notfallkontakte. Siehe unten.</li>
+    <li><b>Wichtige Kontakte</b> (freiwillig): Name, Rolle (zum Beispiel Kita oder Kinderarzt), Telefon, E-Mail, Adresse und Hinweise wie Öffnungszeiten oder Türcode, auf Wunsch einem Kind zugeordnet. Alle im Wir sehen sie, auch Helfer:innen, solange ihr Zugang läuft; ändern kann sie die Gruppe „Familie“.</li>
+    <li><b>Vorsorge</b> (freiwillig): bei einem Kind, welche U-Untersuchungen erledigt sind und auf Wunsch wann. Das sieht nur die Gruppe „Familie“, Helfer:innen nie. Die Zeiträume rechnet die App aus dem Geburtsdatum, sie werden nicht gespeichert.</li>
+  <!-- [juristisch prüfen] Wichtige Kontakte enthalten Daten Dritter (Kita, Ärzt:innen, Babysitter): Rechtsgrundlage. Vorsorge-Daten sind Gesundheitsdaten eines Kindes (Art. 9 DSGVO): ob sie wie die Notfall-Infos eine ausdrückliche Einwilligung brauchen. -->
     <li><b>Meine Orte:</b> Name, Postleitzahl, freiwillig eine Adresse und die Koordinaten der Postleitzahl.</li>
   </ul>
   <p><b>Wer was sieht:</b> Die Gruppe „Familie“ sieht alles im Wir. Helfer:innen sehen nur die Erwachsenen und die Bereiche, die der Admin für sie freigibt; Kinder, Hunde, ihre Fotos und eure Orte sehen sie nie; die Notfall-Infos nur, wenn der Admin ihnen diesen Bereich freigibt, und nur, solange ihr Zugang läuft. Ein befristeter Zugang endet automatisch. Die E-Mail-Adressen der Erwachsenen sehen nur Admins (und jede Person ihre eigene). Wer das Wir angelegt hat, kann von anderen nicht entfernt werden und kann das Wir an einen anderen Admin übergeben. Deine Orte unter „Meine Orte“ sehen nur du, bis du einen davon mit dem Wir teilst.</p>
@@ -155,6 +158,7 @@
     <tr><td>„Wo seid ihr?“ mit Standort</td><td>24 Stunden</td></tr>
     <tr><td>Beiträge für alle (Ergänzungen, neue Orte, Bewertungen, Fotos)</td><td>freigegebene, bis du sie oder dein Konto löschst; abgelehnte und Meldungen, bis sie erledigt sind, höchstens 90 Tage</td></tr>
     <tr><td>Notfall-Infos</td><td>bis ein Admin sie löscht, das Kind entfernt oder das Wir gelöscht wird</td></tr>
+    <tr><td>Wichtige Kontakte, Vorsorge</td><td>bis jemand aus der Familie sie löscht oder das Wir gelöscht wird (Vorsorge auch, wenn das Kind entfernt wird)</td></tr>
     <tr><td>Anmeldung für Mitteilungen</td><td>bis du sie ausschaltest, dich abmeldest oder der Browser sie beendet</td></tr>
     <tr><td>Server-Protokoll (IP-Adresse, Browser, Adresse, Uhrzeit)</td><td>höchstens 5 Tage</td></tr>
     <tr><td>Zähler für „Frag Djuu“</td><td>bis zum Ende des Tages</td></tr>
@@ -238,6 +242,8 @@
     <li><b>People in the Us</b> (everything except the name is optional): adults with name, role, group (family or helper), access rights, an end date for time-limited access, colour, photo, working hours and, for people with their own login, the email address; children with name, birth year, birth month or full date of birth (as exact as you enter it), nursery or school, clothes and shoe size, colour and photo; dogs with name and photo.</li>
     <li><b>Shared lists and calendar:</b> shopping lists with what you often buy, to-do and packing lists (optionally with a person and a date), items to get, family calendar entries (for example drop-off and pick-up), saved places and events, each with the person who added it, and which lists you follow.</li>
     <li><b>Emergency info</b> (optional, only with explicit consent): for a child, allergies, medicines, paediatrician, notes and emergency contacts. See below.</li>
+    <li><b>Important contacts</b> (optional): name, role (for example nursery or paediatrician), phone, email, address and notes such as opening hours or a door code, optionally for one child. Everyone in the Us sees them, helpers too while their access lasts; the “family” group can change them.</li>
+    <li><b>Check-ups</b> (optional): for a child, which check-ups (U1–U9) are done and, if you like, when. Only the “family” group sees this, helpers never. The app works out the periods from the date of birth; they are not stored.</li>
     <li><b>My places:</b> name, postcode, optionally an address, and the coordinates of the postcode.</li>
   </ul>
   <p><b>Who sees what:</b> the “family” group sees everything in the Us. Helpers see only the adults and the areas the admin opens for them; they never see children, dogs, their photos or your places; they only see the emergency info if the admin opens this area for them, and only while their access lasts. Time-limited access ends automatically. The adults’ email addresses are seen by admins only (and everyone sees their own). The person who created the Us cannot be removed by others and can hand the Us over to another admin. Your places under “My places” are seen only by you until you share one with the Us.</p>
@@ -300,6 +306,7 @@
     <tr><td>“Where are you?” with location</td><td>24 hours</td></tr>
     <tr><td>Contributions for everyone (additions, new places, reviews, photos)</td><td>approved ones until you delete them or your account; rejected ones and reports until handled, at most 90 days</td></tr>
     <tr><td>Emergency info</td><td>until an admin deletes it, the child is removed or the Us is deleted</td></tr>
+    <tr><td>Important contacts, check-ups</td><td>until someone in the family deletes them or the Us is deleted (check-ups also when the child is removed)</td></tr>
     <tr><td>Notification sign-up</td><td>until you switch it off, sign out or the browser ends it</td></tr>
     <tr><td>Server log (IP address, browser, address, time)</td><td>at most 5 days</td></tr>
     <tr><td>Counter for “Ask Djuu”</td><td>until the end of the day</td></tr>

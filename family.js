@@ -161,13 +161,15 @@ function findDuplicate(name) {
 function addShopItem(text, force = false) {
   const { qty, name } = parseItem(text);
   if (!name) return;
+  const hub = !$('#shIn'); // added from the Wir hub (lists card), not on the Einkauf page: a toast says where it went
   const dup = !force && findDuplicate(name);
-  if (dup) { SH.pending = { text, qty, name, dup: dup.id }; renderPanel(); return; }
+  if (dup) { SH.pending = { text, qty, name, dup: dup.id, hub }; renderPanel(); return; }
   const id = pbId();
   if (force) rememberForced(id);
   store.shop.items.push({ id, name: name.slice(0, 60), qty: qty.slice(0, 20), cat: shopCat(name), by: meId(), at: Date.now(), done: false, later: false, ...(SH.list ? { list: SH.list } : {}) });
   SH.pending = null; save(); renderPanel();
-  setTimeout(() => $('#shIn')?.focus(), 30);
+  if (hub) toast(tl('Auf der Einkaufsliste: {name}', { name: name.slice(0, 60) }), 2000);
+  setTimeout(() => ($('#shIn') || $('#hubShIn'))?.focus(), 30);
 }
 // "Menge erhöhen": numbers add up, everything else is listed (at most 20 characters, like on the server)
 function addQty(qa, qb) {
@@ -207,6 +209,12 @@ function finishTrip() {
   s.trips++; s.seq = [];
   save(); toast(tl('Einkauf fertig: {n} erledigt.', { n: `${done.length} ${done.length === 1 ? tl('Sache') : tl('Sachen')}` }));
 }
+// "steht schon drauf": the same card on the Einkauf page and under the quick add in the Wir hub
+function shopDupHtml() {
+  const p = SH.pending, pd = p && store.shop.items.find(i => i.id === p.dup && inList(i));
+  return p && pd ? `<div class="dupcard"><b>„${esc(pd.name)}${tl('“ steht schon drauf')}${pd.later ? tl(' (für nächstes Mal)') : ''}${pd.qty ? ', ' + esc(pd.qty) : ''}${memberById(pd.by) ? `, ${tl('von {name}', { name: esc(memberById(pd.by).name) })}` : ''}.</b>
+      <div class="fgrid"><button type="button" class="chip on" data-shraise="1">${tl('Menge erhöhen')}</button><button type="button" class="chip" data-shforce="1">${tl('Trotzdem hinzufügen')}</button><button type="button" class="chip" data-shcancel="1">${tl('Abbrechen')}</button></div></div>` : '';
+}
 function shopHtml() {
   const s = { ...store.shop, items: store.shop.items.filter(i => inList(i)) }, order = catOrder(), open = openItems();
   const groups = {};
@@ -221,10 +229,8 @@ function shopHtml() {
       ${i.done ? '' : `<button type="button" class="round sm" data-shmenu="${i.id}" aria-label="${tl('Mehr')}">⋯</button>`}</li>
       ${SH.menu === i.id ? `<li class="shmenu"><button type="button" class="chip" data-shlater="${i.id}">${tl('Nächstes Mal')}</button><button type="button" class="chip" data-shdel="${i.id}">${tl('Löschen')}</button>
         <span class="muted">${tl('Gang:')}</span>${SHOP_CATS.map(([id, l]) => `<button type="button" class="chip${i.cat === id ? ' on' : ''}" data-shcat="${i.id}|${id}">${esc(tl(l))}</button>`).join('')}</li>` : ''}`;
-  const p = SH.pending, pd = p && s.items.find(i => i.id === p.dup);
   return `${typeof shopListChips === 'function' ? shopListChips() : ''}<form class="shadd" id="shForm"><input id="shIn" autocomplete="off" placeholder="${tl('Was fehlt? z. B. 2 Milch')}" maxlength="60" aria-label="${tl('Neuer Eintrag')}"><button type="submit" class="btn primary" aria-label="${tl('Hinzufügen')}">${svg('plus')}</button></form>
-    ${p && pd ? `<div class="dupcard"><b>„${esc(pd.name)}${tl('“ steht schon drauf')}${pd.later ? tl(' (für nächstes Mal)') : ''}${pd.qty ? ', ' + esc(pd.qty) : ''}${memberById(pd.by) ? `, ${tl('von {name}', { name: esc(memberById(pd.by).name) })}` : ''}.</b>
-      <div class="fgrid"><button type="button" class="chip on" data-shraise="1">${tl('Menge erhöhen')}</button><button type="button" class="chip" data-shforce="1">${tl('Trotzdem hinzufügen')}</button><button type="button" class="chip" data-shcancel="1">${tl('Abbrechen')}</button></div></div>` : ''}
+    ${shopDupHtml()}
     ${often.length ? `<div class="row shoften">${often.map(([k, h]) => `<button type="button" class="chip" data-shagain="${esc(k)}">${svg('plus')}${esc(h.name)}</button>`).join('')}</div>` : ''}
     ${open.length ? cats.map(c => `<h4 class="shcat">${esc(tl(SHOP_CAT[c]))}</h4><ol class="shlist">${groups[c].sort((a, b) => a.at - b.at).map(row).join('')}</ol>`).join('')
       : `<div class="empty"><b>${done.length ? tl('Alles im Wagen.') : tl('Die Liste ist leer.')}</b>${done.length ? tl('Tippe auf „Einkauf fertig“, wenn ihr durch seid.') : tl('Was fehlt, sortiert Djuu nach den Gängen im Supermarkt.')}</div>`}
@@ -284,7 +290,7 @@ function errandHtml() {
   };
   return `<form class="shadd" id="erForm"><input id="erIn" autocomplete="off" placeholder="${tl('Was brauchen wir? Oder Link einfügen')}" maxlength="300" aria-label="${tl('Neue Besorgung')}"><button type="submit" class="btn primary" aria-label="${tl('Hinzufügen')}">${svg('plus')}</button></form>
     ${groups.length ? groups.map(([l, items]) => `<h4 class="shcat">${esc(l)}</h4><ol class="erlist">${items.map(card).join('')}</ol>`).join('')
-      : `<div class="empty"><b>${tl('Noch nichts geplant.')}</b>${tl('Für alles außer dem Wocheneinkauf: Kinderkleidung, Möbel, Geschenke. Ein Link zum Shop passt auch.')}</div>`}
+      : `<div class="empty"><b>${tl('Noch nichts geplant.')}</b>${tl('Für alles außer dem Wocheneinkauf: Kinderkleidung, Möbel, Ausstattung. Ein Link zum Shop passt auch.')}</div>`}
     ${bought.length ? `<details class="fold"><summary>${tl('Gekauft (')}${bought.length})</summary><ol class="erlist">${bought.map(card).join('')}</ol></details>` : ''}`;
 }
 
@@ -299,7 +305,7 @@ document.addEventListener('click', e => {
   else if (d.shnow) { shopItem(d.shnow).later = false; save(); renderPanel(); }
   else if (d.shdel) { s.items = s.items.filter(i => i.id !== d.shdel); SH.menu = null; save(); renderPanel(); }
   else if (d.shcat) { const [id, c] = d.shcat.split('|'), i = shopItem(id); i.cat = c; s.learned[itemKey(i.name)] = c; SH.menu = null; save(); renderPanel(); }
-  else if (d.shraise) { const p = SH.pending, i = shopItem(p.dup); raiseQty(i, p.qty); SH.pending = null; save(); renderPanel(); }
+  else if (d.shraise) { const p = SH.pending, i = shopItem(p.dup); raiseQty(i, p.qty); SH.pending = null; save(); renderPanel(); if (p.hub) toast(tl('Menge erhöht: {name}', { name: i.name }), 2000); }
   else if (d.shforce) { const p = SH.pending; SH.pending = null; addShopItem(p.text, true); }
   else if (d.shcancel) { SH.pending = null; renderPanel(); }
   else if (d.shagain) { const h = s.history[d.shagain]; addShopItem(h.name); }
@@ -317,6 +323,8 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('submit', e => {
   if (e.target.id === 'shForm') { e.preventDefault(); const v = $('#shIn').value; if (v.trim()) addShopItem(v); }
+  // Wir hub: quick add to the main shopping list
+  if (e.target.id === 'hubShForm') { e.preventDefault(); const v = $('#hubShIn').value; SH.list = ''; if (v.trim()) addShopItem(v); }
   if (e.target.id === 'erForm') { e.preventDefault(); const v = $('#erIn').value; if (v.trim()) addErrand(v); }
 });
 document.addEventListener('change', e => {

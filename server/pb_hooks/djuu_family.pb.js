@@ -18,6 +18,17 @@ onRecordCreateRequest((e) => {
 onRecordCreateRequest((e) => { require(`${__hooks}/djuu_cal.js`).cleanCare(e.record); return e.next(); }, "kid_care");
 onRecordUpdateRequest((e) => { require(`${__hooks}/djuu_cal.js`).cleanCare(e.record); return e.next(); }, "kid_care");
 
+// Vorsorge (members.checkups): only on children, cleaned (djuu_utils.js cleanCheckups). Health data: helpers never read
+// children's records (members rules), so they never see it.
+const checkupsCheck = (e) => {
+  if (!require(`${__hooks}/djuu_utils.js`).cleanCheckups(e.record)) {
+    return e.json(400, { status: 400, code: "not_allowed", message: "Vorsorge gibt es nur bei Kindern.", data: {} });
+  }
+  return e.next();
+};
+onRecordCreateRequest(checkupsCheck, "members");
+onRecordUpdateRequest(checkupsCheck, "members");
+
 // Single occurrences written through the records API are cleaned the same way as through /api/djuu/cal-take (at most
 // 60 changed days per entry, days long past dropped). Reminders: at most 200 entries with an alarm per Wir (the alarm scan
 // of the push sender looks at them every 30 seconds).

@@ -708,6 +708,7 @@ function calTodayHtml() {
 // A tap opens that day in the calendar.
 function calHubCard() {
   if (!calSee()) return '';
+  CAL_MEMO.clear(); // live changes (a taken-over day) show at once
   const t = today0(), k0 = kOf(t), mon = addDays(t, -dayIdx(t));
   const strip = Array.from({ length: 7 }, (_, i) => addDays(mon, i)).map(d => {
     const k = kOf(d), n = calAll(k).length;

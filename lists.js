@@ -12,6 +12,10 @@
 store.lists = Array.isArray(store.lists) ? store.lists : [];
 const LS = { draft: null, open: null, packEdit: false, todoMine: false, busy: false, wedit: null }; // screen state, not saved
 const LIST_KINDS = () => [['shop', tl('Einkauf'), 'cart'], ['todo', tl('To-do'), 'check'], ['pack', tl('Packliste'), 'bag'], ['wish', tl('Wunschliste'), 'gift']];
+// one short line per kind of list (lists card, list pages, "Neue Liste"); errands = Besorgungen
+const LIST_LINES = () => ({ shop: tl('Supermarkt und Drogerie'), errands: tl('Größere Sachen: Kleidung, Möbel, Ausstattung'), todo: tl('Was zu tun ist: anrufen, anmelden, erledigen'),
+  pack: tl('Immer wieder benutzen'), wish: tl('Geschenke, die ihr euch wünscht') });
+const typeLine = kind => `<p class="typeline">${esc(LIST_LINES()[kind] || '')}</p>`;
 // starting points for packing lists (the entries are ordinary entries afterwards)
 const PACK_TEMPLATES = () => [
   ['kita', tl('Kita-Tasche'), [tl('Wechselkleidung'), tl('Windeln'), tl('Feuchttücher'), tl('Matschhose'), tl('Gummistiefel'), tl('Hausschuhe'), tl('Trinkflasche'), tl('Brotdose'), tl('Sonnencreme'), tl('Kuscheltier')]],
@@ -47,13 +51,17 @@ function wirListsCard() {
   if (!shop && !err && !lists) return '';
   const row = (attrs, icon, name, sub) => `<li><button type="button" class="prow" ${attrs}><span class="navic">${svg(icon)}</span><span class="navtx"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${svg('next')}</button></li>`;
   const rows = [];
-  if (shop) { const n = openItems('').length; rows.push(row('data-wir="shop"', 'cart', tl('Einkauf'), n ? tl('{n} offen', { n }) : tl('Noch leer'))); }
-  if (err) { const n = store.errands.filter(x => x.state !== 'gekauft').length; rows.push(row('data-wir="errands"', 'list', tl('Besorgungen'), n ? tl('{n} offen', { n }) : tl('Alles erledigt'))); }
+  const L = LIST_LINES();
+  if (shop) { const n = openItems('').length; rows.push(row('data-wir="shop"', 'cart', tl('Einkauf'), `${L.shop} · ${n ? tl('{n} offen', { n }) : tl('Noch leer')}`)); }
+  if (err) { const n = store.errands.filter(x => x.state !== 'gekauft').length; rows.push(row('data-wir="errands"', 'list', tl('Besorgungen'), `${L.errands} · ${n ? tl('{n} offen', { n }) : tl('Alles erledigt')}`)); }
   const active = lists ? store.lists.filter(l => !l.archived && listPerm(l) !== 'none').sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.at - b.at) : [];
   for (const l of active.slice(0, 4)) rows.push(row(`data-listopen="${esc(l.id)}"`, LIST_KINDS().find(k => k[0] === l.kind)[2], l.name, listSub(l)));
   const more = active.length > 4;
+  // quick add to the main shopping list (the same addShopItem as the Einkauf page: aisles, duplicates and sync alike)
+  const quick = perm('shop') === 'edit' ? `<form class="shadd hubadd" id="hubShForm"><input id="hubShIn" autocomplete="off" placeholder="${tl('Auf die Einkaufsliste …')}" maxlength="60" aria-label="${tl('Auf die Einkaufsliste')}"><button type="submit" class="btn primary" aria-label="${tl('Hinzufügen')}">${svg('plus')}</button></form>
+    ${SH.pending?.hub && !SH.list && typeof shopDupHtml === 'function' ? shopDupHtml() : ''}` : '';
   return `<div class="card hublists"><div class="cardhead"><h4>${tl('Listen')}</h4>${lists ? `<button type="button" class="linkbtn" data-wir="lists">${more ? tl('Alle Listen ({n})', { n: active.length }) : tl('Alle Listen')}</button>` : ''}</div>
-    <ol class="plist">${rows.join('')}</ol>
+    ${quick}<ol class="plist">${rows.join('')}</ol>
     ${lists && canNewList() ? `<button type="button" class="linkbtn plus" data-listnew="1">${svg('plus')}${tl('Neue Liste')}</button>` : ''}</div>`;
 }
 
@@ -70,10 +78,10 @@ function listsView() {
   const archived = store.lists.filter(l => l.archived && listPerm(l) !== 'none');
   const any = sortedLists('shop').length + sortedLists('todo').length + sortedLists('pack').length + sortedLists('wish').length;
   return `${head(tl('Listen'), tl('Einkauf, To-dos, Packlisten und Wünsche'))}
-    ${shop ? sec(tl('Einkaufslisten'), '', main.concat(sortedLists('shop').map(l => row(l, subOf(l))))) : ''}
-    ${todo ? sec(tl('To-dos'), tl('Mit Person und Datum'), sortedLists('todo').map(l => row(l, subOf(l)))) : ''}
-    ${shop ? sec(tl('Packlisten'), tl('Immer wieder benutzen'), sortedLists('pack').map(l => row(l, subOf(l)))) : ''}
-    ${shop ? sec(tl('Wunschlisten'), tl('Geburtstag, Weihnachten und mehr'), sortedLists('wish').map(l => row(l, subOf(l)))) : ''}
+    ${shop ? sec(tl('Einkaufslisten'), LIST_LINES().shop, main.concat(sortedLists('shop').map(l => row(l, subOf(l))))) : ''}
+    ${todo ? sec(tl('To-dos'), LIST_LINES().todo, sortedLists('todo').map(l => row(l, subOf(l)))) : ''}
+    ${shop ? sec(tl('Packlisten'), LIST_LINES().pack, sortedLists('pack').map(l => row(l, subOf(l)))) : ''}
+    ${shop ? sec(tl('Wunschlisten'), LIST_LINES().wish, sortedLists('wish').map(l => row(l, subOf(l)))) : ''}
     ${!any ? `<div class="empty"><b>${tl('Mehr Listen, wenn ihr sie braucht.')}</b>${tl('Zum Beispiel eine Drogerie-Liste, To-dos fürs Wochenende oder die Kita-Tasche zum Abhaken.')}</div>` : ''}
     ${archived.length ? `<details class="fold"><summary>${tl('Archiviert ({n})', { n: archived.length })}</summary><ol class="card plist">${archived.map(l => row(l, subOf(l))).join('')}</ol></details>` : ''}
     ${canNewList() ? `<div class="stick"><button type="button" class="btn big primary" data-listnew="1">${svg('plus')}${tl('Neue Liste')}</button></div>` : ''}`;
@@ -91,7 +99,7 @@ function listNewView() {
     : D.kind === 'wish' ? [['', tl('Leer')]].concat(carry ? [[D.tpl, tl('Offene Wünsche aus „{name}“', { name: carry.name })]] : [], wishes.map(l => ['copy:' + l.id, tl('Wie „{name}“', { name: l.name })])) : [];
   const ph = { shop: tl('z. B. Drogerie'), todo: tl('z. B. Wochenende'), pack: tl('z. B. Kita-Tasche'), wish: tl('z. B. Emma · Weihnachten') }[D.kind];
   return `${head(tl('Neue Liste'))}
-    <div class="segs" role="tablist">${kinds.map(([k, l]) => `<button type="button" role="tab" aria-selected="${D.kind === k}" class="${D.kind === k ? 'on' : ''}" data-listkind="${k}">${l}</button>`).join('')}</div>
+    <div class="radiocards kinds" role="radiogroup">${kinds.map(([k, l, ic]) => `<button type="button" role="radio" aria-checked="${D.kind === k}" class="radiocard${D.kind === k ? ' on' : ''}" data-listkind="${k}"><span class="navic">${svg(ic)}</span><span class="navtx"><b>${l}</b><small>${esc(LIST_LINES()[k])}</small></span><i class="radio"></i></button>`).join('')}</div>
     <p class="muted text">${{ shop: tl('Eine weitere Einkaufsliste, sortiert nach Gängen wie die große.'), todo: tl('Aufgaben, auf Wunsch mit Person und Datum.'), pack: tl('Zum Abhaken beim Packen. Danach alles auspacken und beim nächsten Mal wieder benutzen.'),
       wish: tl('Wünsche sammeln, zum Beispiel für Geburtstag oder Weihnachten. Wer etwas schenkt, trägt sich ein, damit nichts doppelt kommt.') }[D.kind]}</p>
     ${D.kind === 'wish' ? wishFieldsHtml(D) : ''}
@@ -133,7 +141,7 @@ function oneListView() {
   if (p === 'none') return `${head(esc(l.name))}<div class="empty"><b>${tl('Diese Liste ist für dich nicht freigegeben.')}</b>${tl('Der Admin eures Wir kann sie für dich freigeben.')}</div>`;
   const sub = [LIST_KINDS().find(k => k[0] === l.kind)[1], p === 'view' ? tl('nur ansehen') : '', l.archived ? tl('archiviert') : ''].filter(Boolean).join(' · ');
   const body = l.kind === 'todo' ? todoHtml(l, p === 'view') : l.kind === 'pack' ? packHtml(l, p === 'view') : l.kind === 'wish' ? wishHtml(l, p === 'view') : (SH.list = l.id, shopHtml());
-  return `${head(esc(l.name), esc(sub))}${typeof reloginHint === 'function' ? reloginHint() : ''}<div class="${p === 'view' ? 'readonly' : ''}">${body}</div>${listFootHtml(l.id)}`;
+  return `${head(esc(l.name), esc(sub))}${typeLine(l.kind)}${typeof reloginHint === 'function' ? reloginHint() : ''}<div class="${p === 'view' ? 'readonly' : ''}">${body}</div>${listFootHtml(l.id)}`;
 }
 // at the end of every list: its settings (name, following, archive) – for the main list only following
 const listFootHtml = id => `<p class="center listfoot"><button type="button" class="linkbtn" data-listedit="${esc(id || 'main')}">${svg('gear')}${id ? tl('Liste bearbeiten') : tl('Mitteilungen zu dieser Liste')}</button></p>`;
@@ -204,7 +212,7 @@ function listEditView() {
     ${!main && edit ? `<div class="field"><label for="listRename">${tl('Name')}</label><input id="listRename" maxlength="40" value="${esc(wish ? LS.wedit.name : l.name)}"></div>` : ''}
     ${wish ? wishMoreHtml(LS.wedit) : ''}
     <div class="card">${toggleRow(`data-listfollow="${esc(main ? 'main' : l.id)}"${LS.busy ? ' disabled' : ''}`, on, tl('Mitteilung bei neuen Einträgen'), tl('Aufs Handy, wenn jemand anderes etwas hinzufügt'))}</div>
-    <p class="note">${can ? tl('Gilt nur für dich. Ausschalten jederzeit hier oder unter Einstellungen › Mitteilungen.') : pushUnsupportedText()}</p>
+    <p class="note">${can ? tl('Gilt nur für dich. Ausschalten jederzeit hier oder unter Ich & Einstellungen › Mitteilungen aufs Handy.') : pushUnsupportedText()}</p>
     ${!main && edit ? `<div class="stick"><button type="button" class="btn big primary" data-listrename="${esc(l.id)}">${tl('Speichern')}</button></div>
       ${wish && wishCopy(l.id, true).length ? `<button type="button" class="btn wide" data-wscarry="${esc(l.id)}">${tl('Offene Wünsche auf eine neue Liste übernehmen')}</button>` : ''}
       <button type="button" class="btn wide" data-listarchive="${esc(l.id)}">${l.archived ? tl('Wieder hervorholen') : tl('Archivieren')}</button>
@@ -244,7 +252,7 @@ async function followPush() {
     if (now?.on && (now.topics || []).includes('lists')) return tl('Du bekommst eine Mitteilung bei neuen Einträgen.');
   } catch (e) { if (e?.code === 'denied') return tl('Gespeichert. Mitteilungen sind im Browser blockiert. Du kannst sie in den Einstellungen des Browsers für Djuu erlauben.'); }
   if (typeof Notification !== 'undefined' && Notification.permission === 'denied') return tl('Gespeichert. Mitteilungen sind im Browser blockiert. Du kannst sie in den Einstellungen des Browsers für Djuu erlauben.');
-  return tl('Gespeichert. Mitteilungen sind auf diesem Gerät noch aus. Einschalten geht unter Einstellungen › Mitteilungen.');
+  return tl('Gespeichert. Mitteilungen sind auf diesem Gerät noch aus. Einschalten geht unter Ich & Einstellungen › Mitteilungen aufs Handy.');
 }
 
 // ---------- Interaction ----------

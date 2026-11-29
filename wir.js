@@ -141,34 +141,43 @@ function wirHub() {
   const fam = adults.filter(a => a.grp !== 'helper').length, help = adults.filter(a => a.grp === 'helper').length;
   const nd = dogs().length;
   const count = [fam && `${fam} ${fam === 1 ? tl('Erwachsene:r') : tl('Erwachsene')}`, kids.length && `${kids.length} ${kids.length === 1 ? tl('Kind') : tl('Kinder')}`, help && `${help} ${help === 1 ? tl('Helfer:in') : tl('Helfer:innen')}`, nd && `${nd} ${nd === 1 ? tl('Hund') : tl('Hunde')}`].filter(Boolean).join(' · ');
-  const person = m => `<button type="button" class="avbtn" data-wirperson="${m.id}" aria-label="${esc(m.name)}">${avatarHtml(m)}</button>`;
-  const humans = ms.filter(m => !m.kid && adultById(m.id)?.grp !== 'helper').concat(ms.filter(m => m.kid), ms.filter(m => !m.kid && adultById(m.id)?.grp === 'helper')).map(person);
+  // the first name under every avatar; invited adults who have not joined yet (admins: open invites) with a quiet "eingeladen"
+  const first = n => String(n || '').trim().split(/\s+/)[0] || '';
+  const person = m => `<button type="button" class="avbtn named" data-wirperson="${m.id}" aria-label="${esc(m.name)}">${avatarHtml(m)}<small>${esc(first(m.name))}</small></button>`;
+  if (isAdmin() && (!W.invAt || Date.now() - W.invAt > 60000)) loadInvites();
+  const invited = openInvites().map(i => {
+    const n = i.name || (i.role ? tl(i.role) : i.group === 'helper' ? tl('Helfer:in') : tl('Familie'));
+    return `<button type="button" class="avbtn named invited" data-wir="people" aria-label="${esc(n)} · ${tl('eingeladen')}"><span class="av ghost">${i.name ? esc(i.name.slice(0, 1).toUpperCase()) : svg('link')}</span><small>${esc(first(n))}</small><small class="inv">${tl('eingeladen')}</small></button>`;
+  });
+  const humans = ms.filter(m => !m.kid && adultById(m.id)?.grp !== 'helper').concat(ms.filter(m => m.kid), ms.filter(m => !m.kid && adultById(m.id)?.grp === 'helper')).map(person).concat(invited);
   const pets = dogs().map(d => `<button type="button" class="avbtn dogav" data-wirdog="${d.id}" aria-label="${esc(dogName(d))}">${dogAv(d)}<small>${esc(dogName(d))}</small></button>`);
-  // as many avatars as fit in one row (52 px each, the line before the dogs, the add button), then "+N"
-  const width = ($('#panelBody')?.clientWidth || 360) - 32 - 28 - (pets.length ? 12 : 0);
-  const slots = Math.max(3, Math.floor((width + 8) / 52) - (isAdmin() ? 1 : 0)), all = humans.length + pets.length;
+  // as many avatars as fit in one row (46 px + 6 px gap each, the line before the dogs, a wider invite, the add button), then "+N"
+  const width = ($('#panelBody')?.clientWidth || 360) - 66 - (pets.length ? 12 : 0); // panel and card padding, card border
+  const fit = w => Math.max(3, Math.floor((w + 6) / 52) - (isAdmin() ? 1 : 0)), all = humans.length + pets.length;
+  const slots = invited.length && all <= fit(width) ? fit(width - 12) : fit(width); // a shown invite is 12 px wider
   const over = all > slots, room = over ? slots - 1 : all, h = Math.min(humans.length, room), dg = room - h;
   const more = over ? [`<button type="button" class="avbtn" data-wir="people" aria-label="${tl('Alle anzeigen')}"><span class="av more">+${all - room}</span></button>`] : [];
   const shown = humans.slice(0, h).concat(dg ? [`<span class="avsep" aria-hidden="true"></span>`].concat(pets.slice(0, dg)) : [], more);
-  const placesSub = store.places.filter(p => p.mine !== false).map(p => tl(p.name)).slice(0, 3).join(', ');
+  const placeNames = store.places.filter(p => p.mine !== false).map(p => tl(p.name)).slice(0, 3).join(', ') + (store.places.length > 3 ? ' …' : '');
+  const placesSub = !placeNames ? tl('Zuhause, Kita, Arbeit · für Entfernungen und Wege') : placeNames.length <= 26 ? `${placeNames} · ${tl('für Entfernungen und Wege')}` : placeNames;
   const me = meAdult();
   return `${wirHeadHtml()}${reloginHint()}
     ${expired(me) && signedIn() ? hint(tl('Dein Zugang ist abgelaufen. Der Admin kann ihn verlängern.')) : ''}
     <div class="card people"><div class="cardhead"><h4>${tl('Personen')}</h4><button type="button" class="linkbtn" data-wir="people">${tl('Verwalten')}</button></div>
       <div class="avrow">${shown.join('')}
-        ${isAdmin() ? `<button type="button" class="avbtn" data-wir="add" aria-label="${tl('Person hinzufügen')}"><span class="av add">${svg('plus')}</span></button>` : ''}</div>
+        ${isAdmin() ? `<button type="button" class="avbtn named" data-wir="addwho" aria-label="${tl('Person hinzufügen')}"><span class="av add">${svg('plus')}</span></button>` : ''}</div>
       <p class="note">${count || tl('Noch niemand eingetragen.')}</p></div>
+    ${wirNewsHtml()}
     ${wirRemindCard()}
     ${typeof calHubCard === 'function' ? calHubCard() : ''}
     ${typeof wirListsCard === 'function' ? wirListsCard() : ''}
     ${typeof calTipHtml === 'function' ? calTipHtml() : ''}
     <div class="card navlist">
       ${careSee() && (store.kidCare || []).length ? navRow('carelist', 'heart', tl('Notfall-Infos'), esc(careKidsText())) : ''}
-      ${navRow('places', 'pin', tl('Meine Orte'), esc(placesSub ? placesSub + (store.places.length > 3 ? ' …' : '') : tl('Zuhause, Arbeit, Kita …')))}
-      ${me?.grp === 'helper' ? '' : navRow('fit', 'star', tl('Was passt zu euch?'), tl('Freiwillig · für passende Vorschläge'))}
-      ${navRow('settings', 'gear', tl('Einstellungen'), tl('Benachrichtigungen, Karte, Sprache'))}
-      ${navRow('account', 'card', tl('Konto'), tl('E-Mail, Passwort, Abmelden'))}
-      ${navRow('about', 'info', tl('Über Djuu'), tl('Feedback, Rechtliches, Version'))}</div>`;
+      ${careRowHtml()}
+      ${contactsSee() && ((store.contacts || []).length || contactsEdit()) ? navRow('contacts', 'phone', tl('Wichtige Kontakte'), esc(contactsSub())) : ''}
+      ${navRow('places', 'pin', tl('Meine Orte'), esc(placesSub))}
+      ${me?.grp === 'helper' ? '' : navRow('fit', 'star', tl('Was passt zu euch?'), tl('Interessen · damit Djuu passende Ideen zeigt'))}</div>`;
 }
 
 // the head of the Wir: its photo (76 px) or first letter, the name, and what I am here
@@ -185,7 +194,8 @@ function wirHeadHtml() {
   const me = meAdult(), admin = isAdmin();
   const what = admin ? tl('Du bist Admin') : me?.grp === 'helper' ? (me.role ? tl(me.role) : tl('Helfer:in')) : tl('Familie');
   return `<div class="wirtop"><span class="photobox">${wirAvatar()}${admin ? `<button type="button" class="cambtn" data-lookphoto="wir|" aria-label="${tl('Foto des Wir ändern')}">${svg('camera')}</button>` : ''}</span>
-    <span class="wirtx">${admin ? `<button type="button" class="wirname${wirName().length > 18 ? ' long' : ''}" data-wir="wirname" aria-label="${tl('Namen des Wir ändern')}">${esc(wirName())}</button>` : `<b class="wirname${wirName().length > 18 ? ' long' : ''}">${esc(wirName())}</b>`}</span></div>`;
+    <span class="wirtx">${admin ? `<button type="button" class="wirname${wirName().length > 18 ? ' long' : ''}" data-wir="wirname" aria-label="${tl('Namen des Wir ändern')}">${esc(wirName())}</button>` : `<b class="wirname${wirName().length > 18 ? ' long' : ''}">${esc(wirName())}</b>`}</span>
+      <button type="button" class="round wirgear" data-wir="settings" aria-label="${tl('Ich & Einstellungen')}">${svg('gear')}</button></div>`;
 }
 function wirNameView() {
   return `${head(tl('Name des Wir'))}<form id="wirNameForm"><div class="field"><label for="wirNameIn">${tl('Eigener Name')} <small class="muted">${tl('freiwillig')}</small></label><input id="wirNameIn" maxlength="60" value="${esc(ownWirName())}" placeholder="${tl('z. B. Familie Rossi')}"></div>
@@ -266,13 +276,13 @@ function peopleView() {
       ${dogs().length ? `<ol class="card plist dogs">${dogs().map(d => `<li><button type="button" class="prow" data-wirdog="${d.id}">${dogAv(d)}<span class="navtx"><b>${esc(dogName(d))}</b></span>${svg('next')}</button></li>`).join('')}</ol>` : ''}
       ${canEditFamily() ? `<button type="button" class="linkbtn plus" data-adddog="1">${svg('plus')}${tl('Hund hinzufügen')}</button>` : ''}</div>`}
     ${moreAboutHtml()}
-    ${isAdmin() ? `<div class="stick"><button type="button" class="btn big primary" data-wir="add">${svg('plus')}${tl('Person hinzufügen')}</button></div>` : ''}`;
+    ${isAdmin() ? `<div class="stick"><button type="button" class="btn big primary" data-wir="addwho">${svg('plus')}${tl('Person hinzufügen')}</button></div>` : ''}`;
 }
 // Personen › Eingeladen (admins): invite links that were sent and not used yet; a link can be taken back
 function invitesHtml() {
   if (!isAdmin()) return '';
   if (!W.invFresh) { W.invFresh = true; loadInvites(); }
-  const now = Date.now(), list = (W.invites || []).filter(i => i && i.id && !(Date.parse(String(i.expires || '').replace(' ', 'T')) < now));
+  const list = openInvites();
   if (!list.length) return '';
   const day = t => { const d = new Date(String(t || '').replace(' ', 'T')); return isNaN(d) ? '' : d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }); };
   return `<div class="sec"><h4>${tl('Eingeladen')}<small>${tl('Noch nicht beigetreten')}</small></h4><ol class="card plist">${list.map(i => {
@@ -282,13 +292,15 @@ function invitesHtml() {
     return `<li class="invrow"><span class="navic">${svg('link')}</span><span class="navtx"><b>${esc(title)}</b><small>${esc(sub)}</small></span><button type="button" class="linkbtn" data-invrevoke="${esc(i.id)}"${W.busy ? ' disabled' : ''}>${tl('Link zurückziehen')}</button></li>`;
   }).join('')}</ol></div>`;
 }
+// invite links that are open (not used, not expired); only admins get them from the server
+const openInvites = () => (isAdmin() ? (W.invites || []).filter(i => i && i.id && !(Date.parse(String(i.expires || '').replace(' ', 'T')) < Date.now())) : []);
 async function loadInvites() {
   if (W.invLoading || !isAdmin() || !auth?.token) return;
-  W.invLoading = true;
+  W.invLoading = true; W.invAt = Date.now();
   try { const r = await api('GET', '/api/djuu/invites'); W.invites = Array.isArray(r?.invites) ? r.invites : []; }
   catch (e) { if (e.status === 404 && !e.code) W.invites = []; } // a server without the list: nothing to show; offline: keep what is known
   W.invLoading = false;
-  if (view().page === 'people') renderPanel();
+  if (view().page === 'people' || view().type === 'me') rerender(); // never under a typing finger
 }
 async function revokeInvite(id) {
   if (!confirm(tl('Diesen Einladungslink zurückziehen? Wer ihn hat, kann damit nicht mehr beitreten.'))) return;
@@ -306,6 +318,13 @@ function moreAboutHtml() {
     </details>`;
 }
 
+// "+": who is added? Each choice continues into the page below (child entry, invite with full or limited access)
+function addWhoView() {
+  const opts = [['kid', 'baby', tl('Kind'), tl('Nur ein Eintrag, kein Zugang')], ['family', 'user', tl('Erwachsene:r'), tl('Einladen mit vollem Zugang zur Familie')],
+    ['helper', 'heart', tl('Helfer:in'), tl('Einladen mit begrenztem Zugang, z. B. Großeltern oder Babysitter')]].filter(([g]) => isAdmin() || g === 'kid');
+  return `${head(tl('Person hinzufügen'))}<h2 class="big">${tl('Wen möchtest du hinzufügen?')}</h2>
+    <div class="radiocards">${opts.map(([g, ic, t, sub]) => `<button type="button" class="radiocard" data-addwho="${g}"><span class="navic">${svg(ic)}</span><span class="navtx"><b>${t}</b><small>${sub}</small></span>${svg('next')}</button>`).join('')}</div>`;
+}
 function addPersonView() {
   const A = W.add;
   // the family group adds children and dogs; inviting people is the admin's
@@ -370,17 +389,21 @@ function personView(id) {
 }
 function kidView(k) {
   const i = store.profile.kids.indexOf(k), m = members().find(x => x.id === k.id);
-  if (k.remote) return `${head(esc(k.name || tl('Kind')), esc(kidAgeText(k)))}<div class="card who">${avatarHtml(m, 'lg')}<span class="navtx"><b>${tl('Kind')}</b><small>${tl('Kinderdaten bleiben in der Familie. Du siehst nur Name und Alter.')}</small></span></div>${careKidHtml(k)}`;
+  if (k.remote) return `${head(esc(k.name || tl('Kind')), esc(kidAgeText(k)))}<div class="card who">${avatarHtml(m, 'lg')}<span class="navtx"><b>${tl('Kind')}</b><small>${tl('Kinderdaten bleiben in der Familie. Du siehst nur Name und Alter.')}</small></span></div>
+    ${typeof sizesText === 'function' && sizesText(k) ? `<p class="text">${esc(sizesText(k))}</p>` : ''}${careKidHtml(k)}${kidContactsHtml(k)}${kidWishHtml(k)}`;
   return `${head(tl('{name} bearbeiten', { name: esc(k.name || tl('Kind')) }), `${tl('Kind')} · ${tl('nur ein Eintrag, kein Zugang')} · ${esc(kidAgeText(k))}`)}
     ${looksTop(k, 'kid', `<div class="field"><label for="kName">${tl('Vorname oder Spitzname')}</label><input id="kName" data-kid="${i}" data-k="name" maxlength="20" value="${esc(k.name || '')}"></div>`)}
     ${k.approx ? hint(tl('Das Alter ist ungefähr. Mit dem Geburtsdatum passen die Vorschläge genauer.')) : ''}
     ${birthHtml(i, k)}
-    <div class="field"><label for="kSchool">${tl('Kita oder Schule')}</label><input id="kSchool" data-kid="${i}" data-k="school" maxlength="60" placeholder="${tl('Kita oder Schule, Klasse')}" value="${esc(k.school || '')}"></div>
     <div class="kidline"><div class="field"><label for="kSize">${tl('Kleidergröße')}</label><input id="kSize" data-kid="${i}" data-k="size" maxlength="20" placeholder="104" value="${esc(k.size || '')}"></div>
       <div class="field"><label for="kShoe">${tl('Schuhgröße')}</label><input id="kShoe" data-kid="${i}" data-k="shoe" maxlength="20" placeholder="28" value="${esc(k.shoe || '')}"></div></div>
     <p class="note">${tl('Die Größen stehen bei Besorgungen und Wunschlisten für dieses Kind.')}</p>
-    ${careKidHtml(k)}
+    <div class="field"><label for="kSchool">${tl('Kita oder Schule')}</label><input id="kSchool" data-kid="${i}" data-k="school" maxlength="60" placeholder="${tl('Kita oder Schule, Klasse')}" value="${esc(k.school || '')}"></div>
     ${typeof calKidHtml === 'function' ? calKidHtml(k) : ''}
+    ${uVisitsHtml(k)}
+    ${careKidHtml(k)}
+    ${kidContactsHtml(k)}
+    ${kidWishHtml(k)}
     ${isAdmin() || meAdult()?.grp === 'family' ? `<button type="button" class="btn wide danger" data-kidremove="${k.id}">${tl('Eintrag entfernen')}</button>` : ''}
     <div class="stick"><button type="button" class="btn big primary" data-looksave="1">${tl('Speichern')}</button></div>`;
 }
@@ -488,26 +511,29 @@ function gemerktView() {
 const placeKind = p => CAT_LABEL[p.cat] || '';
 
 // ---------- Settings, account, about, notifications ----------
+// "Ich & Einstellungen" (the gear in the Wir head): what is only mine, apart from the family's page. Guests get it too.
 function settingsView() {
-  return `${head(tl('Einstellungen'))}<div class="card navlist">
-    ${navRow('bell', 'bell', tl('Benachrichtigungen'), tl('Neuigkeiten an der Glocke'))}
-    ${signedIn() ? navRow('push', 'phone', tl('Mitteilungen'), tl('Aufs Handy: Kalender, Abholen, Listen')) : ''}
+  return `${head(tl('Ich & Einstellungen'))}<div class="card navlist">
+    ${navRow('account', 'user', tl('Konto'), hasToken() ? tl('E-Mail, Passwort, Abmelden') : tl('Anmelden oder registrieren'))}
+    ${signedIn() ? navRow('push', 'phone', tl('Mitteilungen aufs Handy'), tl('Kalender, Abholen, Listen')) : ''}
+    ${navRow('bell', 'bell', tl('Neuigkeiten in der App'), tl('Was an der Glocke erscheint'))}</div>
+    <div class="card navlist">
     ${navRow('mapset', 'map', tl('Karte'), esc(mapStyle().label))}
     ${navRow('lang', 'globe', tl('Sprache'), esc(LANGS[LANG]))}
-    ${signedIn() && perm('cal') !== 'none' ? navRow('calsub', 'cal', tl('Familienkalender'), tl('In der Kalender-App abonnieren')) : ''}
-    ${navRow('account', 'user', tl('Konto'), tl('E-Mail, Passwort, Abmelden'))}</div>`;
+    ${signedIn() && perm('cal') !== 'none' ? navRow('calsub', 'cal', tl('Familienkalender abonnieren'), tl('In der Kalender-App deines Handys')) : ''}
+    ${hasToken() && typeof WIR_PAGES.mycontrib === 'function' ? navRow('mycontrib', 'edit', tl('Meine Beiträge'), tl('Was du zu Orten geschickt hast')) : ''}
+    ${navRow('about', 'info', tl('Über Djuu'), tl('Feedback, Rechtliches, Version'))}</div>`;
 }
-// Einstellungen › Benachrichtigungen: which news come today; choosing them comes later
-// Einstellungen › Benachrichtigungen: one switch per topic (only for me, kept in my account), all on or all off
+// Ich & Einstellungen › Neuigkeiten in der App: one switch per topic (only for me, kept in my account), all on or all off
 const NEWS_DESC = () => ({ cal: tl('Neue Einträge im Kalender und Geburtstage eine Woche vorher'), shop: tl('Wenn jemand etwas auf die Einkaufsliste setzt'), errands: tl('Wenn jemand eine Besorgung plant'), saved: tl('Wenn jemand einen Termin merkt'), wir: tl('Wenn jemand eurem Wir beitritt'), tipp: tl('Zwei Wochen vor den Schulferien') });
 function bellView() {
   const topics = NEWS_TOPICS(), off = store.newsOff || [], allOn = topics.every(k => !off.includes(k)), allOff = topics.every(k => off.includes(k));
-  return `${head(tl('Benachrichtigungen'))}<p class="text">${tl('Neuigkeiten findest du über die Glocke auf der Karte. Hier wählst du, worüber Djuu dich informiert. Das gilt nur für dich.')}</p>
+  return `${head(tl('Neuigkeiten in der App'))}<p class="text">${tl('Neuigkeiten findest du über die Glocke auf der Karte. Hier wählst du, worüber Djuu dich informiert. Das gilt nur für dich.')}</p>
     <div class="twobtns"><button type="button" class="btn" data-newsall="on"${allOn ? ' disabled' : ''}>${svg('check')}${tl('Alle aktivieren')}</button><button type="button" class="btn" data-newsall="off"${allOff ? ' disabled' : ''}>${svg('close')}${tl('Alle deaktivieren')}</button></div>
     <div class="card navlist">${topics.map(k => { const [l, ic, c] = NEWS_AREAS[k], on = !off.includes(k);
       return `<label class="navrow switchrow"><span class="newsic" style="--c:${c}">${svg(ic)}</span><span class="navtx"><b>${l}</b><small>${NEWS_DESC()[k]}</small></span>
         <span class="tglr"><small class="${on ? '' : 'off'}">${on ? tl('Ein') : tl('Aus')}</small><span class="tglbox"><input type="checkbox" role="switch" data-newstopic="${k}" aria-label="${esc(l)}"${on ? ' checked' : ''}></span></span></label>`; }).join('')}</div>
-    <p class="note">${tl('Ausgeschaltete Themen erscheinen weder in der Liste noch als Zahl an der Glocke. Mitteilungen aufs Handy stellst du unter Einstellungen › Mitteilungen ein.')}</p>`;
+    <p class="note">${tl('Ausgeschaltete Themen erscheinen weder in der Liste noch als Zahl an der Glocke. Mitteilungen aufs Handy stellst du unter Ich & Einstellungen › Mitteilungen aufs Handy ein.')}</p>`;
 }
 const mapSetView = () => `${head(tl('Karte'), tl('Standardansicht'))}<div class="stylegrid">${MAP_STYLES.map(m => m.sec ? `<p class="stylesec">${esc(m.sec)}</p>` : `<button type="button" class="stylecard${mapStyle().id === m.id ? ' on' : ''}" data-mapstyle="${m.id}"><img src="icons/maps/${m.id}.jpg" alt="" loading="lazy" width="150" height="100"><span>${esc(m.label)}</span></button>`).join('')}</div>
   <p class="note">${tl('Alle Kartenstile sind kostenlos und brauchen kein Konto.')}</p>`;
@@ -529,7 +555,9 @@ function listView_(kind) {
   const p = perm(kind === 'shop' ? 'shop' : 'errands'), title = kind === 'shop' ? tl('Einkauf') : tl('Besorgungen');
   const sub = signedIn() ? (p === 'view' ? tl('Gemeinsam · nur ansehen') : (ownWirName() ? tl('Gemeinsam mit ') + esc(ownWirName()) : tl('Gemeinsam'))) : tl('Bisher nur auf diesem Gerät');
   if (p === 'none') return `${head(title)}<div class="empty"><b>${tl('Diese Liste ist für dich nicht freigegeben.')}</b>${tl('Der Admin eures Wir kann sie für dich freigeben.')}</div>`;
-  return `${head(title, sub)}${reloginHint()}<div class="${p === 'view' ? 'readonly' : ''}">${kind === 'shop' ? shopHtml() : errandHtml()}</div>${kind === 'shop' && typeof listFootHtml === 'function' && listsSee() ? listFootHtml('') : ''}`;
+  const wishNote = kind === 'errands' && typeof wishCan === 'function' && wishCan()
+    ? `<p class="note">${tl('Geschenkwünsche gehören in eine Wunschliste.')} <button type="button" class="linkbtn strong" data-wishnew="|xmas">${tl('Wunschliste anlegen')}</button></p>` : '';
+  return `${head(title, sub)}${typeof typeLine === 'function' ? typeLine(kind) : ''}${reloginHint()}<div class="${p === 'view' ? 'readonly' : ''}">${kind === 'shop' ? shopHtml() : errandHtml()}</div>${wishNote}${kind === 'shop' && typeof listFootHtml === 'function' && listsSee() ? listFootHtml('') : ''}`;
 }
 
 // ---------- Welcome (first start only) ----------
@@ -660,7 +688,253 @@ async function deleteCare(id) {
   catch (e) { toast(accountError(e)); }
 }
 
-// ---------- Einstellungen › Mitteilungen: push messages on this phone, per topic, all off until switched on ----------
+// the hub row for admins: a child without Notfall-Infos yet; closable for good (store.prompted.careRow[kid])
+function careRowHtml() {
+  if (!isAdmin() || !careEditOk() || typeof RECS === 'undefined' || !RECS.kid_care) return '';
+  const gone = store.prompted?.careRow || {};
+  const k = store.profile.kids.find(x => !x.remote && isPbId(x.id) && !careOf(x.id) && !gone[x.id]);
+  if (!k) return '';
+  return `<div class="navrow closable"><button type="button" class="rowmain" data-careedit="${esc(k.id)}"><span class="navic">${svg('heart')}</span><span class="navtx"><b>${esc(tl('Notfall-Infos für {name} anlegen', { name: k.name || tl('Kind') }))}</b><small>${tl('Allergien, Medikamente, Kinderarzt, Notfallkontakte')}</small></span></button>
+    <button type="button" class="round sm" data-carerowx="${esc(k.id)}" aria-label="${tl('Ausblenden')}">${svg('close')}</button></div>`;
+}
+
+// ---------- Vorsorge: U1–U9 per child (G-BA Kinder-Richtlinie § 2). Windows from the birth date, "erledigt" in members.checkups ----------
+// [key, unit (b birth, d day, w week, m month of life), from, to]
+const U_VISITS = [['U1', 'b', 1, 1], ['U2', 'd', 3, 10], ['U3', 'w', 4, 5], ['U4', 'm', 3, 4], ['U5', 'm', 6, 7], ['U6', 'm', 10, 12], ['U7', 'm', 21, 24], ['U7a', 'm', 34, 36], ['U8', 'm', 46, 48], ['U9', 'm', 60, 64]];
+const addMonthsDay = (d, n) => { const y = d.getFullYear(), m = d.getMonth() + n; return new Date(y, m, Math.min(d.getDate(), new Date(y, m + 1, 0).getDate())); };
+function uSpan(B, [, unit, a, b]) {
+  if (unit === 'b') return [B, B];
+  if (unit === 'd') return [addDays(B, a - 1), addDays(B, b - 1)];
+  if (unit === 'w') return [addDays(B, 7 * (a - 1)), addDays(B, 7 * b - 1)];
+  return [addMonthsDay(B, a - 1), addDays(addMonthsDay(B, b), -1)]; // "n. Lebensmonat" starts at n-1 months of age
+}
+// { from, to, exact }: days with a full birth date; whole months with year and month only (from the earliest to the latest
+// birth day of that month); null with the year only
+function uWindow(k, u) {
+  const [y, m] = String(k.ym || '').split('-').map(Number), d = +k.d;
+  if (!y || !m) return null;
+  if (d) { const [from, to] = uSpan(new Date(y, m - 1, d), u); return { from, to, exact: true }; }
+  const [from] = uSpan(new Date(y, m - 1, 1), u), [, to] = uSpan(new Date(y, m, 0), u);
+  return { from: new Date(from.getFullYear(), from.getMonth(), 1), to: new Date(to.getFullYear(), to.getMonth() + 1, 0), exact: false };
+}
+const uLabel = ([, unit, a, b]) => unit === 'b' ? tl('bei der Geburt') : unit === 'd' ? tl('{a}. bis {b}. Lebenstag', { a, b }) : unit === 'w' ? tl('{a}. bis {b}. Lebenswoche', { a, b }) : tl('{a}. bis {b}. Lebensmonat', { a, b });
+function uRange(w) {
+  const o = w.exact ? { day: 'numeric', month: 'long' } : { month: 'long' }, oy = { ...o, year: 'numeric' }, sameY = w.from.getFullYear() === w.to.getFullYear();
+  const to = w.to.toLocaleDateString(LOCALE, oy);
+  if (+w.from === +w.to || (!w.exact && sameY && w.from.getMonth() === w.to.getMonth())) return to;
+  return tl('{from} bis {to}', { from: w.from.toLocaleDateString(LOCALE, sameY ? o : oy), to });
+}
+// every U of a child with its window and state: done, now (window open), later, missed (over, not entered)
+function uList(k) {
+  const t = today0(), done = (typeof checkupsOf === 'function' ? checkupsOf(k.checkups) : k.checkups) || {};
+  return U_VISITS.map(u => {
+    const w = uWindow(k, u), d = done[u[0]] || null;
+    return { key: u[0], u, w, done: d, state: !w ? '' : d ? 'done' : w.to < t ? 'missed' : w.from <= t ? 'now' : 'later' };
+  });
+}
+const uNext = k => uList(k).find(x => x.w && (x.state === 'now' || x.state === 'later'));
+const uText = x => tl('{u}: {when}, also {range}', { u: x.key, when: uLabel(x.u), range: uRange(x.w) });
+const uDoneText = d => (d === true ? tl('erledigt') : tl('erledigt am {date}', { date: new Date(d + 'T12:00').toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }) }));
+// the child's page: the next one with its window, the ones whose window has begun with "erledigt" or "nicht eingetragen"
+function uVisitsHtml(k) {
+  if (k.remote || !k.id) return '';
+  const list = uList(k), next = uNext(k), edit = canEditFamily(), t = today0();
+  const top = `<div class="sec uvisits"><h4>${tl('Vorsorge (U-Untersuchungen)')}<small>${tl('Sieht nur die Familie, nicht Helfer:innen')}</small></h4>`;
+  const note = `<p class="note">${tl('Termine nach den Kinder-Richtlinien. Die genauen Zeiträume sagt euch die Kinderarztpraxis.')}</p></div>`;
+  if (!list.some(x => x.w)) return `${top}<p class="muted text">${tl('Mit dem Geburtsmonat zeigt Djuu hier, wann welche U-Untersuchung ansteht.')}</p>${note}`;
+  const begun = list.filter(x => x.w && x.w.from <= t);
+  const state = x => (x.state === 'done' ? uDoneText(x.done) : x.state === 'now' ? tl('jetzt') : tl('nicht eingetragen'));
+  const row = x => `<li><button type="button" class="prow urow ${x.state}" data-uopen="${esc(k.id)}|${x.key}"${edit ? '' : ' disabled'}><span class="ukey">${esc(x.key)}</span><span class="navtx"><b>${esc(uLabel(x.u))}</b><small>${esc(uRange(x.w))}</small><small class="ustate">${esc(state(x))}</small></span></button></li>
+    ${W.uOpen === `${k.id}|${x.key}` && edit ? `<li class="uedit"><label class="small" for="uDate">${tl('Wann?')} <small class="muted">${tl('freiwillig')}</small></label>
+      <div class="calwhen"><input id="uDate" type="date" max="${ymd(t)}" min="${ymd(x.w.from)}" value="${x.done && x.done !== true ? esc(x.done) : ''}"><button type="button" class="chip on" data-udone="${esc(k.id)}|${x.key}">${tl('Erledigt')}</button>
+      ${x.done ? `<button type="button" class="chip" data-uundo="${esc(k.id)}|${x.key}">${tl('Nicht erledigt')}</button>` : ''}</div></li>` : ''}`;
+  return `${top}${next ? `<div class="card unext"><small>${next.state === 'now' ? tl('Jetzt dran') : tl('Als Nächstes')}</small><b>${esc(uText(next))}</b></div>` : ''}
+    ${begun.length ? `<ol class="card plist ulist">${begun.map(row).join('')}</ol>` : ''}${note}`;
+}
+// Wir reminders (app.js wirRemindCard): the next U of each child when its window opens, and again two weeks before it closes
+function uReminders(t) {
+  const out = [];
+  for (const k of store.profile.kids || []) {
+    if (k.remote || !k.id) continue;
+    const x = uNext(k); if (!x || x.state !== 'now') continue;
+    const { from, to } = x.w, closeFrom = addDays(to, -13);
+    const phase = t >= closeFrom ? 'close' : t <= addDays(from, 13) ? 'open' : '';
+    if (!phase) continue;
+    const until = to.toLocaleDateString(LOCALE, x.w.exact ? { day: 'numeric', month: 'long' } : { month: 'long' });
+    out.push({ at: phase === 'open' ? from : to, key: `u:${k.id}:${x.key}:${phase}`,
+      html: key => remindHtml(key, tl('{u} für {name}: bis {date} beim Kinderarzt', { u: x.key, name: k.name || tl('Kind'), date: until }), uLabel(x.u), `data-wirperson="${esc(k.id)}"`) });
+  }
+  return out;
+}
+function setCheckup(kidId, key, value) {
+  const k = kidById(kidId); if (!k || !canEditFamily()) return;
+  const c = typeof checkupsOf === 'function' ? checkupsOf(k.checkups) : { ...(k.checkups || {}) };
+  if (value) c[key] = value; else delete c[key];
+  k.checkups = c; W.uOpen = null; save(); renderPanel();
+}
+
+// ---------- Wichtige Kontakte (contacts): everyone in the Wir reads them, helpers too; the family group changes them ----------
+const CONTACT_ROLES = () => [['kita', tl('Kita'), 'house'], ['arzt', tl('Kinderarzt'), 'cross'], ['babysitter', tl('Babysitter'), 'heart'], ['familie', tl('Großeltern und Familie'), 'people'], ['other', tl('Sonstiges'), 'phone']];
+const contactsSee = () => signedIn() && !!meAdult() && !expired(meAdult()) && !(typeof MISSING !== 'undefined' && MISSING.has('contacts'));
+const contactsEdit = () => contactsSee() && canEditFamily();
+const roleOf = c => CONTACT_ROLES().find(r => r[0] === c.role) || CONTACT_ROLES()[4];
+const contactsSorted = list => list.slice().sort((a, b) => CONTACT_ROLES().indexOf(roleOf(a)) - CONTACT_ROLES().indexOf(roleOf(b)) || (a.sort || 0) - (b.sort || 0) || (a.at || 0) - (b.at || 0));
+const contactsSub = () => { const l = contactsSorted(store.contacts || []); return l.length ? l.slice(0, 3).map(c => c.name).join(', ') + (l.length > 3 ? ' …' : '') : tl('Kita, Kinderarzt, Babysitter …'); };
+const CT_MAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function contactCard(c, edit) {
+  const r = roleOf(c), kid = c.kid && kidById(c.kid);
+  return `<li class="ctcard"><div class="cthead"><span class="navic">${svg(r[2])}</span><span class="navtx"><b>${esc(c.name)}${unsavedMark(c)}</b><small>${esc([r[1], kid ? tl('für {name}', { name: kid.name || tl('Kind') }) : ''].filter(Boolean).join(' · '))}</small></span>
+      ${edit ? `<button type="button" class="round sm" data-ctedit="${esc(c.id)}" aria-label="${tl('Bearbeiten')}">${svg('edit')}</button>` : ''}</div>
+    ${c.phone || c.email ? `<div class="ctacts">${c.phone ? `<a class="tel" href="tel:${esc(telOf(c.phone))}">${svg('phone')}${esc(c.phone)}</a>` : ''}${c.email && CT_MAIL.test(c.email) ? `<a class="tel" href="mailto:${esc(c.email)}">${svg('mail')}${esc(c.email)}</a>` : ''}</div>` : ''}
+    ${c.address ? `<p class="ctline">${esc(c.address)}</p>` : ''}${c.note ? `<p class="ctline muted">${esc(c.note)}</p>` : ''}</li>`;
+}
+function contactsView() {
+  if (!contactsSee()) return `${head(tl('Wichtige Kontakte'))}<div class="empty"><b>${tl('Die Kontakte sind für dich nicht freigegeben.')}</b></div>`;
+  const list = contactsSorted(store.contacts || []), edit = contactsEdit();
+  return `${head(tl('Wichtige Kontakte'), tl('Kita, Kinderarzt, Babysitter, Großeltern'))}
+    ${list.length ? `<ol class="card ctlist">${list.map(c => contactCard(c, edit)).join('')}</ol>` : `<div class="empty"><b>${tl('Noch keine Kontakte.')}</b>${tl('Telefonnummern, Öffnungszeiten und Türcodes an einem Ort, für alle im Wir.')}</div>`}
+    <p class="note">${tl('Alle im Wir sehen diese Kontakte, auch Helfer:innen. Ändern kann die Familie.')}</p>
+    ${edit ? `<div class="stick"><button type="button" class="btn big primary" data-ctnew="1">${svg('plus')}${tl('Kontakt hinzufügen')}</button></div>` : ''}`;
+}
+// the child's page: the contacts for this child
+function kidContactsHtml(k) {
+  if (!contactsSee()) return '';
+  const list = contactsSorted((store.contacts || []).filter(c => c.kid === k.id)), edit = contactsEdit();
+  if (!list.length && !edit) return '';
+  return `<div class="sec"><h4>${tl('Wichtige Kontakte')}<small>${tl('Für {name}, sehen alle im Wir', { name: esc(k.name || tl('Kind')) })}</small></h4>
+    ${list.length ? `<ol class="card ctlist">${list.map(c => contactCard(c, edit)).join('')}</ol>` : ''}
+    ${edit ? `<button type="button" class="linkbtn plus" data-ctnew="${esc(k.id)}">${svg('plus')}${tl('Kontakt hinzufügen')}</button>` : ''}</div>`;
+}
+function contactEditView() {
+  const D = W.ct;
+  if (!D || !contactsEdit()) return contactsView();
+  const kids = store.profile.kids.filter(k => k.id && !k.remote);
+  const f = (id, k, label, max, extra = '') => `<div class="field"><label for="${id}">${label} <small class="muted">${tl('freiwillig')}</small></label><input id="${id}" data-ctf="${k}" maxlength="${max}" value="${esc(D[k] || '')}"${extra}></div>`;
+  return `${head(D.id ? tl('Kontakt bearbeiten') : tl('Kontakt hinzufügen'))}
+    <div class="field"><label>${tl('Wer ist das?')}</label><div class="fgrid">${CONTACT_ROLES().map(([r, l]) => `<button type="button" class="chip${D.role === r ? ' on' : ''}" data-ctrole="${r}" aria-pressed="${D.role === r}">${D.role === r ? svg('check') : ''}${esc(l)}</button>`).join('')}</div></div>
+    <div class="field"><label for="ctName">${tl('Name')}</label><input id="ctName" data-ctf="name" maxlength="60" value="${esc(D.name || '')}" placeholder="${tl('z. B. Kita Sonnenschein')}"></div>
+    ${kids.length ? `<div class="field"><label>${tl('Für welches Kind?')} <small class="muted">${tl('freiwillig')}</small></label><div class="fgrid">${[{ id: '', name: tl('Für alle') }].concat(kids).map(k => `<button type="button" class="chip${(D.kid || '') === k.id ? ' on' : ''}" data-ctkid="${esc(k.id)}">${(D.kid || '') === k.id ? svg('check') : ''}${esc(k.name || tl('Kind'))}</button>`).join('')}</div></div>` : ''}
+    ${f('ctPhone', 'phone', tl('Telefon'), 40, ' type="tel" inputmode="tel" autocomplete="off"')}
+    ${f('ctMail', 'email', tl('E-Mail'), 120, ' type="email" inputmode="email" autocomplete="off"')}
+    ${f('ctAddr', 'address', tl('Adresse'), 160)}
+    <div class="field"><label for="ctNote">${tl('Hinweise')} <small class="muted">${tl('freiwillig')}</small></label><textarea id="ctNote" data-ctf="note" maxlength="300" rows="2" placeholder="${tl('z. B. Öffnungszeiten, Türcode')}">${esc(D.note || '')}</textarea></div>
+    <p class="note">${tl('Alle im Wir sehen diesen Kontakt, auch Helfer:innen.')}</p>
+    <div class="stick"><button type="button" class="btn big primary" data-ctsave="1">${tl('Speichern')}</button>${D.id ? `<button type="button" class="btn ghost" data-ctdel="${esc(D.id)}">${tl('Löschen')}</button>` : ''}</div>`;
+}
+function ctRead() { const D = W.ct; if (!D) return; for (const el of document.querySelectorAll('[data-ctf]')) D[el.dataset.ctf] = el.value; }
+function ctSave() {
+  ctRead();
+  const D = W.ct; if (!D || !contactsEdit()) return;
+  const t = (v, n) => String(v || '').trim().slice(0, n);
+  const c = { name: t(D.name, 60), role: D.role || 'other', phone: t(D.phone, 40), email: t(D.email, 120), address: t(D.address, 160), note: t(D.note, 300), kid: D.kid || '' };
+  if (!c.name) return toast(tl('Bitte gib einen Namen an.'));
+  if (c.email && !CT_MAIL.test(c.email)) return toast(tl('Bitte eine gültige E-Mail eingeben.'));
+  store.contacts = store.contacts || [];
+  const cur = D.id && store.contacts.find(x => x.id === D.id);
+  if (cur) Object.assign(cur, c);
+  else store.contacts.push({ id: pbId(), ...c, sort: 0, at: Date.now() });
+  W.ct = null; save(); toast(tl('Gespeichert.')); back();
+}
+
+// ---------- The child's wish lists (links, and "Wunschliste anlegen") ----------
+function kidWishHtml(k) {
+  if (typeof listsSee !== 'function' || !listsSee() || perm('shop') === 'none') return '';
+  const ls = (store.lists || []).filter(l => l.kind === 'wish' && l.kid === k.id && !l.archived), can = typeof wishCan === 'function' && wishCan() && !k.remote;
+  if (!ls.length && !can) return '';
+  const occ = today0().getMonth() >= 10 ? 'xmas' : 'birthday';
+  return `<div class="sec"><h4>${tl('Wunschlisten')}<small>${esc(LIST_LINES().wish)}</small></h4>
+    ${ls.length ? `<ol class="card plist">${ls.map(l => `<li><button type="button" class="prow" data-listopen="${esc(l.id)}"><span class="navic">${svg('gift')}</span><span class="navtx"><b>${esc(l.name)}</b><small>${esc(listSub(l))}</small></span>${svg('next')}</button></li>`).join('')}</ol>` : ''}
+    ${can ? `<button type="button" class="linkbtn plus" data-wishnew="${esc(k.id)}|${occ}">${svg('plus')}${tl('Wunschliste anlegen')}</button>` : ''}</div>`;
+}
+
+// ---------- "Was ist neu": what others changed since my last visit of the Wir page (kept per device) ----------
+// One visit = one hub view object; the moment of the last visit and the taken-over days seen then stay on this device.
+const WN_SEEN = 'djuu.wirSeen', WN_SNAP = 'djuu.wirSnap';
+function wirNewsVisit() {
+  if (typeof SY === 'undefined' || !SY.loadedAt || typeof RECS === 'undefined') return false;
+  if (W.newsView !== W.curView) { W.newsView = W.curView; W.newsBase = +readJson(WN_SEEN, 0) || 0; W.newsSnap = readJson(WN_SNAP, {}) || {}; }
+  return true;
+}
+function wirNewsMark() {
+  writeJson(WN_SEEN, Date.now());
+  writeJson(WN_SNAP, Object.fromEntries((RECS.cal_entries || []).filter(e => e.kind === 'pickup' || e.kind === 'dropoff').map(e => [e.id, e.overrides || {}])));
+}
+// "heute", "morgen", "am Dienstag", "am 12. Dez."
+function dayWord(k) {
+  const d = new Date(k + 'T12:00'), n = Math.round((new Date(k + 'T00:00') - today0()) / 864e5);
+  return n === 0 ? tl('heute') : n === 1 ? tl('morgen') : n > 1 && n < 7 ? tl('am {day}', { day: d.toLocaleDateString(LOCALE, { weekday: 'long' }) }) : tl('am {day}', { day: d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) });
+}
+function wirNewsParts() {
+  const base = W.newsBase, me = meId(), parts = [];
+  if (!base) return parts;
+  const nm = id => (id && id !== me && memberById(id)?.name) || '';
+  const after = r => when(r.created) > base;
+  // entries added by others, per person and list
+  const groups = new Map();
+  for (const r of RECS.shop_items || []) {
+    if (!after(r) || !nm(r.added_by)) continue;
+    const l = r.list ? listById(r.list) : null;
+    if (r.list ? !l || listPerm(l) === 'none' : perm('shop') === 'none') continue;
+    const k = r.added_by + '|' + (r.list || ''), g = groups.get(k) || { by: r.added_by, l, n: 0, t: 0 };
+    g.n++; g.t = Math.max(g.t, when(r.created)); groups.set(k, g);
+  }
+  for (const g of groups.values()) {
+    const name = nm(g.by), n = g.n;
+    parts.push({ t: g.t, attrs: g.l ? `data-listopen="${esc(g.l.id)}"` : 'data-wir="shop"',
+      text: g.l ? (n === 1 ? tl('{name} hat eine Sache auf „{list}“ gesetzt', { name, list: g.l.name }) : tl('{name} hat {n} Sachen auf „{list}“ gesetzt', { name, n, list: g.l.name }))
+        : n === 1 ? tl('{name} hat eine Sache auf Einkauf gesetzt', { name }) : tl('{name} hat {n} Sachen auf Einkauf gesetzt', { name, n }) });
+  }
+  if (perm('errands') !== 'none') {
+    const eg = new Map();
+    for (const r of RECS.errands || []) if (after(r) && nm(r.added_by)) { const g = eg.get(r.added_by) || { n: 0, t: 0 }; g.n++; g.t = Math.max(g.t, when(r.created)); eg.set(r.added_by, g); }
+    for (const [by, g] of eg) parts.push({ t: g.t, attrs: 'data-wir="errands"', text: g.n === 1 ? tl('{name} hat eine Besorgung eingetragen', { name: nm(by) }) : tl('{name} hat {n} Besorgungen eingetragen', { name: nm(by), n: g.n }) });
+  }
+  if (typeof calSee === 'function' && calSee()) {
+    const k0 = ymd(today0()), snap = W.newsSnap || {};
+    for (const e of RECS.cal_entries || []) {
+      // taken-over days (Bringen / Abholen) that others took since the last visit
+      if ((e.kind === 'pickup' || e.kind === 'dropoff') && snap[e.id] && when(e.updated) > base) {
+        const ov = e.overrides || {}, was = snap[e.id];
+        const day = Object.keys(ov).filter(d => d >= k0 && ov[d] && was[d] !== ov[d] && nm(ov[d])).sort()[0];
+        if (day) { parts.push({ t: when(e.updated), attrs: `data-calhub="${day}"`, text: e.kind === 'pickup' ? tl('{name} holt {day} ab', { name: nm(ov[day]), day: dayWord(day) }) : tl('{name} bringt {day}', { name: nm(ov[day]), day: dayWord(day) }) }); continue; }
+      }
+      // new entries of others
+      if (after(e) && nm(e.added_by) && /^\d{4}-\d{2}-\d{2}$/.test(e.date || '')) {
+        const title = e.title || (CAL_KINDS().find(x => x[0] === e.kind) || [, tl('Termin')])[1], day = e.date >= k0 ? e.date : k0;
+        parts.push({ t: when(e.created), attrs: `data-calhub="${day}"`, text: e.date >= k0 ? tl('{name} hat „{title}“ {day} eingetragen', { name: nm(e.added_by), title, day: dayWord(e.date) }) : tl('{name} hat „{title}“ eingetragen', { name: nm(e.added_by), title }) });
+      }
+    }
+  }
+  return parts.sort((a, b) => b.t - a.t);
+}
+// one calm line in the hub: at most two parts, nothing when there is nothing
+function wirNewsHtml() {
+  if (!wirNewsVisit()) return '';
+  const parts = wirNewsParts().slice(0, 2);
+  wirNewsMark();
+  if (!parts.length) return '';
+  return `<div class="card wirnews"><small>${tl('Seit deinem letzten Besuch')}</small><p>${parts.map(x => `<button type="button" class="linkbtn" ${x.attrs}>${esc(x.text)}</button>`).join('')}</p></div>`;
+}
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  const d = t.dataset;
+  if (d.carerowx) { store.prompted = store.prompted || {}; (store.prompted.careRow = store.prompted.careRow || {})[d.carerowx] = Date.now(); save(); renderPanel(); }
+  else if (d.uopen) { W.uOpen = W.uOpen === d.uopen ? null : d.uopen; renderPanel(); }
+  else if (d.udone) { const [kid, key] = d.udone.split('|'), v = $('#uDate')?.value || ''; setCheckup(kid, key, /^\d{4}-\d{2}-\d{2}$/.test(v) && v <= ymd(today0()) ? v : true); toast(tl('{u} ist eingetragen.', { u: key })); }
+  else if (d.uundo) { const [kid, key] = d.uundo.split('|'); setCheckup(kid, key, null); }
+  else if (d.ctnew) { W.ct = { id: '', role: 'kita', name: '', kid: d.ctnew === '1' ? '' : d.ctnew }; go({ type: 'wir', page: 'contact' }); }
+  else if (d.ctedit) { const c = (store.contacts || []).find(x => x.id === d.ctedit); if (c) { W.ct = { ...c }; go({ type: 'wir', page: 'contact' }); } }
+  else if (d.ctrole) { ctRead(); W.ct.role = d.ctrole; renderPanel(); }
+  else if ('ctkid' in d) { ctRead(); W.ct.kid = d.ctkid; renderPanel(); }
+  else if (d.ctsave) ctSave();
+  else if (d.ctdel) {
+    if (!confirm(tl('Diesen Kontakt löschen?'))) return;
+    store.contacts = (store.contacts || []).filter(x => x.id !== d.ctdel); W.ct = null; save(); toast(tl('Gelöscht.')); back();
+  }
+});
+
+// ---------- Ich & Einstellungen › Mitteilungen aufs Handy: push messages on this phone, per topic, all off until switched on ----------
 const PUSH_TOPICS = () => [['cal', tl('Kalender-Erinnerungen'), tl('Zu Einträgen mit Erinnerung, die dich betreffen')],
   ['pickup', tl('Abholen und Bringen'), tl('Wenn jemand übernimmt oder sich etwas ändert, das dich betrifft')],
   ['lists', tl('Listen'), tl('Neue Einträge in Listen, denen du folgst. Folgen schaltest du in der Liste ein.')],
@@ -677,7 +951,7 @@ function pushView() {
   const ok = pushOk(), st = W.pushState;
   if (ok && !st) loadPushState();
   const on = k => !!st?.on && st.topics.includes(k);
-  return `${head(tl('Mitteilungen'), tl('Aufs Handy'))}
+  return `${head(tl('Mitteilungen aufs Handy'))}
     <p class="text">${tl('Djuu kann dir eine kurze Mitteilung aufs Handy schicken. Alles ist aus, bis du es einschaltest, und gilt nur für dieses Gerät.')}</p>
     ${!ok ? `<p class="hintbox">${typeof pushUnsupportedText === 'function' ? pushUnsupportedText(true) : tl('Dieser Browser kann keine Mitteilungen anzeigen.')}</p>`
       : !st ? `<p class="muted text">${tl('Einen Moment …')}</p>`
@@ -735,11 +1009,12 @@ window.addEventListener('hashchange', openDeepLink);
 
 // ---------- Rendering ----------
 const WIR_PAGES = { news: () => newsView(), wirname: wirNameView, dog: dogView, guest: guestInfoView, register: registerView, verify: verifyView, verifyfail: verifyFailView, login: loginView, forgot: forgotView, newpw: newPwView, invite: inviteView, join: joinView,
-  pwchange: pwChangeView, emailchange: emailChangeView, emailconfirm: emailConfirmView, delete: deleteView, people: peopleView, add: addPersonView, places: placesView, place: placeEditView, fit: fitView, settings: settingsView, bell: bellView, mapset: mapSetView, lang: langView, calsub: calSubView, account: accountView, about: aboutView, push: pushView, founder: founderView, care: careEditView, carelist: careListView, shop: () => listView_('shop'), errands: () => listView_('errands') };
+  pwchange: pwChangeView, emailchange: emailChangeView, emailconfirm: emailConfirmView, delete: deleteView, people: peopleView, add: addPersonView, places: placesView, place: placeEditView, fit: fitView, settings: settingsView, bell: bellView, mapset: mapSetView, lang: langView, calsub: calSubView, account: accountView, about: aboutView, push: pushView, addwho: addWhoView, contacts: contactsView, contact: contactEditView, founder: founderView, care: careEditView, carelist: careListView, shop: () => listView_('shop'), errands: () => listView_('errands') };
 // every page fills the sheet, so the main button sits at the bottom like on the phone screens
 function wirRender(v) {
   // pages that need an account show the sign-in instead (for example after signing out on another page)
-  const needsAccount = v.type === 'person' || ['news', 'wirname', 'dog', 'people', 'add', 'places', 'place', 'fit', 'shop', 'errands', 'calsub', 'cal', 'calentry', 'calplan', 'calcals', 'callink', 'calext', 'calinfo', 'pwchange', 'emailchange', 'delete', 'lists', 'list', 'listnew', 'listedit', 'push', 'founder', 'care', 'carelist'].includes(v.page);
+  const needsAccount = v.type === 'person' || ['news', 'wirname', 'dog', 'people', 'add', 'places', 'place', 'fit', 'shop', 'errands', 'calsub', 'cal', 'calentry', 'calplan', 'calcals', 'callink', 'calext', 'calinfo', 'pwchange', 'emailchange', 'delete', 'lists', 'list', 'listnew', 'listedit', 'push', 'founder', 'care', 'carelist', 'addwho', 'contacts', 'contact'].includes(v.page);
+  W.curView = v; // "Was ist neu": one visit of the hub is one view object (wirNewsVisit)
   const html = needsAccount && !auth?.family && !(hasToken() && ['pwchange', 'emailchange', 'delete'].includes(v.page)) ? loginView()
     : v.type === 'me' ? wirHub() : v.type === 'favs' ? gemerktView() : v.type === 'person' ? personView(v.id) : (WIR_PAGES[v.page] || wirHub)();
   return `<div class="pagewrap">${html}</div>`;
@@ -805,6 +1080,7 @@ document.addEventListener('click', e => {
     go({ type: 'wir', page: d.wir });
   }
   else if (d.wirperson) go({ type: 'person', id: d.wirperson });
+  else if (d.addwho) { W.add = { grp: d.addwho, role: '', perms: null, until: '', name: '' }; go({ type: 'wir', page: 'add' }); }
   else if (d.gonenew) { if (auth) { auth.wasGone = auth.gone || null; delete auth.gone; writeJson(AUTH_KEY, auth); } store.onboarded = false; W.onb = 1; renderPanel(); }
   else if (d.addkidpage) { W.add = { grp: 'kid', role: '', perms: null, until: '', name: '' }; go({ type: 'wir', page: 'add' }); }
   else if (d.lookphoto) openLooksPhoto(d.lookphoto);
@@ -1100,8 +1376,7 @@ function accountSignedIn() {
       <button type="button" class="navrow" data-wir="emailchange"><span class="navic">${svg('mail')}</span><span class="navtx"><b>${tl('E-Mail ändern')}</b></span>${svg('next')}</button>
       <button type="button" class="navrow" data-wir="pwchange"><span class="navic">${svg('gear')}</span><span class="navtx"><b>${tl('Passwort ändern')}</b></span>${svg('next')}</button></div>
     ${auth.family ? `<p class="note">${SY.online ? `<span class="syok">●</span> ${tl('Verbunden mit')} ${esc(ownWirName() || tl('eurem Wir'))}` : `<span class="syoff">●</span> ${tl('Offline, Änderungen werden nachgereicht')}`}${n ? ` · ${tl('{n} noch nicht gesendet', { n })}` : ''}</p>` : ''}
-    <div class="card navlist"><button type="button" class="navrow" data-mydata="1"${W.busy ? ' disabled' : ''}><span class="navic">${svg('share')}</span><span class="navtx"><b>${tl('Meine Daten herunterladen')}</b><small>${tl('Alles, was Djuu über dich speichert, als Datei')}</small></span></button>
-      ${typeof WIR_PAGES.mycontrib === 'function' ? navRow('mycontrib', 'edit', tl('Meine Beiträge'), tl('Was du zu Orten geschickt hast')) : ''}</div>
+    <div class="card navlist"><button type="button" class="navrow" data-mydata="1"${W.busy ? ' disabled' : ''}><span class="navic">${svg('share')}</span><span class="navtx"><b>${tl('Meine Daten herunterladen')}</b><small>${tl('Alles, was Djuu über dich speichert, als Datei')}</small></span></button></div>
     ${typeof commIsMod === 'function' && commIsMod() ? `<div class="card navlist"><a class="navrow" href="mod.html"><span class="navic">${svg('check')}</span><span class="navtx"><b>${tl('Beiträge prüfen')}</b><small>${tl('Ergänzungen, neue Orte und Bewertungen freigeben')}</small></span></a></div>` : ''}
     <button type="button" class="btn big wide" data-sylogout="1">${tl('Abmelden')}</button>
     <p class="center"><button type="button" class="linkbtn" data-logoutall="1">${tl('Auf allen anderen Geräten abmelden')}</button></p>
