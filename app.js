@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '0.80';
+const VERSION = '0.81';
 const CONTACT = window.DJUU_CONTACT || {}; // config.js: reports and feedback stay hidden until an address is set
 // Logo on light backgrounds, as specified in the design PDF.
 const LOGO = `<span class="logo" role="img" aria-label="djuu"><span style="color:#6B4EE6">d</span><span style="color:#0E8F84">j</span><span style="color:#D6336C">u</span><span style="color:#CC6A00">u</span>
@@ -3039,14 +3039,54 @@ function kitaHintCard() {
   return `<div class="askcard ferien kitahint"><div><b>${tl('Wann hat eure Kita zu?')}</b><span>${tl('Tragt die Schließtage ein. Djuu erinnert euch dann rechtzeitig und schlägt Ideen vor.')}</span>
     <button type="button" class="linkbtn strong" data-calnew="closed">${tl('Schließtage eintragen')}</button></div><button type="button" class="round sm" data-kitahintx="1" aria-label="${tl('Ausblenden')}">${svg('close')}</button></div>`;
 }
-// Wir: one reminder at a time. School children: the school holidays; Kita children: their Kita's own closing days (the
-// school calendar does not apply to them); whichever comes first.
+// Wir: one reminder at a time, the nearest in time, each closable for good (store.prompted.remind[key]). Short windows:
+// - a saved event today (else a Djuu-Tipp event today that fits the children);
+// - the Kita's own closing days, two weeks ahead (Kita children: the school calendar does not apply to them);
+// - the school holidays, three weeks ahead (school children only);
+// - a child's birthday three weeks ahead, and Christmas from 1 December: "Wunschliste anlegen?", only while there is none;
+// - Kita children without any closing day: "Wann hat eure Kita zu?" (last).
+const remindHtml = (key, title, sub, attrs) => `<div class="askcard ferien remind"><button type="button" class="rmain" ${attrs}><b>${esc(title)}</b>${sub ? `<span>${esc(sub)}</span>` : ''}</button><button type="button" class="round sm" data-remindx="${esc(key)}" aria-label="${tl('Ausblenden')}">${svg('close')}</button></div>`;
+const remindGone = key => !!(store.prompted?.remind || {})[key];
+const wishCan = () => typeof listsSee === 'function' && listsSee() && perm('shop') === 'edit' && (typeof wishOk !== 'function' || wishOk());
+const wishLists = () => (store.lists || []).filter(l => l.kind === 'wish' && !l.archived);
 function wirRemindCard() {
+  const t = today0(), k0 = localYmd(t), out = [];
   const kids = familyAges().filter(k => k.months >= 0);
   const school = kids.some(k => k.months >= 72), small = kids.some(k => k.months < 72);
-  const sb = school ? nextBreak() : null, kb = small ? nextKitaBreak() : null;
-  if (kb && (!sb || kb.from <= sb.from)) return kitaCard(kb);
-  if (sb) return ferienCard(9999, true);
+  const names = list => list.map(k => k.name).filter(Boolean).join(', ');
+  // today: a saved event, else one Djuu-Tipp that fits
+  const todayOf = o => !undated(o) && occursOn(o, t);
+  const saved = (store.savedOffers || []).map(s => OFFER_BY_ID.get(s.id)).filter(o => o && todayOf(o)).sort((a, b) => (a.time_from || '').localeCompare(b.time_from || ''))[0];
+  const tip = !saved && kids.length && OFFERS.length ? OFFERS.find(o => o.tip && o.audience !== 'erwachsene' && todayOf(o) && offerFits(o) === true && offerInArea(o) && !isHidden(o)) : null;
+  const o = saved || tip;
+  if (o) out.push({ at: t, key: `offer:${o.id}:${k0}`, html: k => remindHtml(k, `${tl('Heute')}${o.time_from ? ' ' + o.time_from : ''}: ${titleOf(o)}`, [o.venue, saved ? tl('gemerkt') : tl('passt zu {names}', { names: names(kids.filter(x => x.months < 216)) || tl('euch') })].filter(Boolean).join(' · '), `data-offer="${esc(o.id)}"`) });
+  // the Kita's closing days
+  const kb = small ? nextKitaBreak() : null;
+  if (kb) {
+    const who = kb.names.join(', ');
+    const title = kb.days === 1 ? (who ? tl('Morgen ist die Kita zu ({names})', { names: who }) : tl('Morgen ist die Kita zu')) : `${kb.name}${who ? ` (${who})` : ''}: ${breakWhen(kb)}`;
+    out.push({ at: kb.running ? t : kb.from, key: `kita:${kb.id}:${localYmd(kb.from)}`, html: k => remindHtml(k, title, tl('Ideen für ') + (who || tl('die freien Tage')), `data-kitaferien="${esc(kb.id)}"`) });
+  }
+  // the school holidays
+  const sb = school ? nextBreak() : null;
+  if (sb && (sb.running || sb.days <= 21)) out.push({ at: sb.running ? t : sb.from, key: `ferien:${sb.name}:${localYmd(sb.from)}`, html: k => remindHtml(k, `${sb.name}: ${breakWhen(sb)}`, tl('Ideen für ') + (names(kids.filter(x => x.months >= 72)) || tl('die freien Tage')), 'data-open="ferien"') });
+  if (wishCan()) {
+    // birthdays (the full date is known to the family group only)
+    for (const kid of store.profile.kids || []) {
+      const nb = typeof nextBirthday === 'function' ? nextBirthday(kid) : null;
+      if (!nb || !kid.id) continue;
+      const days = Math.round((new Date(nb.date + 'T00:00') - t) / 864e5);
+      if (days > 21 || wishLists().some(l => l.kid === kid.id && l.occ === 'birthday')) continue;
+      out.push({ at: new Date(nb.date + 'T00:00'), key: `bday:${kid.id}:${nb.date}`, html: k => remindHtml(k, days === 0 ? tl('Heute hat {name} Geburtstag', { name: kid.name || tl('Kind') }) : tl('In {n} Tagen hat {name} Geburtstag', { n: days, name: kid.name || tl('Kind') }), tl('Wunschliste anlegen? Dann wisst ihr, was ihr sagen könnt, wenn jemand fragt.'), `data-wishnew="${esc(kid.id)}|birthday"`) });
+    }
+    // Christmas, from 1 December
+    if (t.getMonth() === 11 && t.getDate() <= 24 && !wishLists().some(l => l.occ === 'xmas')) {
+      const one = (store.profile.kids || []).filter(x => x.id).length === 1 ? store.profile.kids.find(x => x.id) : null;
+      out.push({ at: new Date(t.getFullYear(), 11, 24), key: `xmas:${t.getFullYear()}`, html: k => remindHtml(k, tl('Bald ist Weihnachten'), one ? tl('Wunschliste für {name} anlegen?', { name: one.name || tl('Kind') }) : tl('Wunschliste anlegen?'), `data-wishnew="${esc(one ? one.id : '')}|xmas"`) });
+    }
+  }
+  const first = out.filter(x => !remindGone(x.key)).sort((a, b) => a.at - b.at)[0];
+  if (first) return first.html(first.key);
   if (small && !(store.cal || []).some(e => e.kind === 'closed')) return kitaHintCard();
   return '';
 }
@@ -3357,6 +3397,15 @@ document.addEventListener('click', async e => {
   else if (ds.open === 'ferien') go({ type: 'ferien' });
   else if (ds.kitaferien) go({ type: 'ferien', kita: ds.kitaferien });
   else if (ds.kitahintx) { store.prompted.kitaHint = Date.now(); save(); renderPanel(); }
+  else if (ds.remindx) {
+    const r = store.prompted.remind = store.prompted.remind || {}, old = Date.now() - 400 * 864e5;
+    for (const [k, v] of Object.entries(r)) if (v < old) delete r[k];
+    r[ds.remindx] = Date.now(); save(); renderPanel();
+  }
+  else if (ds.wishnew) {
+    const [kid, occ] = ds.wishnew.split('|');
+    if (typeof LS !== 'undefined') { LS.draft = { kind: 'wish', name: '', tpl: '', from: { kid: kid || '', occ: occ === 'birthday' ? 'birthday' : 'xmas', occName: '', date: '', avoid: '', surprise: false, autoDate: '' } }; go({ type: 'wir', page: 'listnew' }); }
+  }
   else if (ds.area === 'all') { setArea({ type: 'all' }, false); renderPanel(); }
   else if (ds.radius) { const a = state.area; setArea({ type: 'radius', r: +ds.radius, center: a.type === 'radius' ? a.center : state.me ? 'me' : [map.getCenter().lat, map.getCenter().lng] }); renderPanel(); }
   else if (ds.center === 'me') { locate(false); setArea({ type: 'radius', r: state.area.r || 2000, center: 'me' }); renderPanel(); if (!state.me) toast(tl('Wir suchen deinen Standort …')); }

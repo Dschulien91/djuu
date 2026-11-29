@@ -1454,3 +1454,6 @@ a.tel svg.i { width: 15px; height: 15px; }
 
 .askcard.kitahint { align-items: flex-start; cursor: default; }
 .askcard.kitahint .linkbtn.strong { color: var(--brand); font-weight: 700; text-decoration: none; padding: 8px 0 0; min-height: 40px; }
+
+.askcard.remind { padding: 6px 8px 6px 14px; }
+.askcard.remind .rmain { flex: 1; min-width: 0; display: grid; gap: 2px; text-align: left; border: 0; background: none; color: inherit; padding: 8px 0; min-height: 44px; font: inherit; }
