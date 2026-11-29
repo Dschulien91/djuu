@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '0.79';
+const VERSION = '0.80';
 const CONTACT = window.DJUU_CONTACT || {}; // config.js: reports and feedback stay hidden until an address is set
 // Logo on light backgrounds, as specified in the design PDF.
 const LOGO = `<span class="logo" role="img" aria-label="djuu"><span style="color:#6B4EE6">d</span><span style="color:#0E8F84">j</span><span style="color:#D6336C">u</span><span style="color:#CC6A00">u</span>
@@ -3009,7 +3009,7 @@ function ideaPlaces(pairs, kids) {
 }
 // Kitas have their own closing days, not the school holidays: the next "Kita zu" of the calendar (Wir › Kalender), within
 // `within` days or running: { id, name, from, to, running, days, names } (names: the children it is entered for)
-function nextKitaBreak(within = 60) {
+function nextKitaBreak(within = 14) {
   if (!Array.isArray(store.cal)) return null;
   const t = today0(), k = localYmd(t), isDay = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '');
   const endOf = e => (isDay(e.end) && e.end >= e.date ? e.end : e.date);
