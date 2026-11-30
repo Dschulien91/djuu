@@ -168,6 +168,7 @@ function wirHub() {
         ${isAdmin() ? `<button type="button" class="avbtn named" data-wir="addwho" aria-label="${tl('Person hinzufügen')}"><span class="av add">${svg('plus')}</span></button>` : ''}</div>
       <p class="note">${count || tl('Noch niemand eingetragen.')}</p></div>
     ${wirNewsHtml()}
+    ${typeof calPinCards === 'function' ? calPinCards() : ''}
     ${wirRemindCard()}
     ${typeof calHubCard === 'function' ? calHubCard() : ''}
     ${typeof wirListsCard === 'function' ? wirListsCard() : ''}
@@ -602,7 +603,7 @@ async function handOver(id) {
 // The consent texts (Art. 9 (2) a and Art. 7 GDPR): who gives it (a holder of parental responsibility, or with their
 // agreement), what is stored, who sees it, and how to take it back.
 const CARE_CONSENT = name => tl('Ich bin für {name} sorgeberechtigt oder trage dies mit Zustimmung der Sorgeberechtigten ein. Ich willige ein, dass diese Gesundheitsangaben im Wir verschlüsselt gespeichert und für die Personen sichtbar sind, denen der Admin die Notfall-Infos freigibt (zum Beispiel Babysitter). Widerrufen kann ich jederzeit mit „Löschen“.', { name });
-const U_CONSENT = name => tl('Ich bin für {name} sorgeberechtigt oder trage dies mit Zustimmung der Sorgeberechtigten ein. Ich willige ein, dass im Wir verschlüsselt gespeichert wird, welche U-Untersuchungen erledigt sind und wann. Das sehen nur Erwachsene der Familie, keine Helfer:innen. Widerrufen kann ich jederzeit hier; dann werden diese Angaben gelöscht.', { name });
+const U_CONSENT = name => tl('Ich bin für {name} sorgeberechtigt oder trage dies mit Zustimmung der Sorgeberechtigten ein. Ich willige ein, dass im Wir verschlüsselt gespeichert wird, welche Vorsorgeuntersuchungen (Kinderarzt und Zahnarzt) erledigt sind und wann. Das sehen nur Erwachsene der Familie, keine Helfer:innen. Widerrufen kann ich jederzeit hier; dann werden diese Angaben gelöscht.', { name });
 // who reads and writes it: admins always, everyone else by "Notfall-Infos" in their access (members.perm_care), while it runs
 function careSee() {
   const me = meAdult();
@@ -701,8 +702,38 @@ function careRowHtml() {
     <button type="button" class="round sm" data-carerowx="${esc(k.id)}" aria-label="${tl('Ausblenden')}">${svg('close')}</button></div>`;
 }
 
-// ---------- Vorsorge: U1–U9 per child (G-BA Kinder-Richtlinie § 2). Windows from the birth date, "erledigt" in members.checkups ----------
+// ---------- Vorsorge per child: U1–U9 at the paediatrician (G-BA Kinder-Richtlinie § 2) and Z1–Z6 at the dentist (G-BA
+// FU-Richtlinie §§ 4 and 9, in force since 1 Jan 2026). Windows from the birth date, "erledigt" in members.checkups ----------
 // [key, unit (b birth, d day, w week, m month of life), from, to]
+const Z_VISITS = [['Z1', 'm', 6, 9], ['Z2', 'm', 10, 20], ['Z3', 'm', 21, 33], ['Z4', 'm', 34, 48], ['Z5', 'm', 49, 60], ['Z6', 'm', 61, 72]];
+// the two groups: which visits, the practice (Wichtige Kontakte, role), how an appointment is called
+const V_GROUPS = () => [
+  { id: 'u', list: U_VISITS, role: 'arzt', icon: 'cross', title: tl('Kinderarzt (U1–U9)'), doc: tl('Kinderarzt'), add: tl('Kinderarztpraxis eintragen') },
+  { id: 'z', list: Z_VISITS, role: 'zahnarzt', icon: 'tooth', title: tl('Zahnarzt (Z1–Z6)'), doc: tl('Zahnarzt'), add: tl('Zahnarztpraxis eintragen') },
+];
+const vGroupOf = key => V_GROUPS().find(g => g.list.some(u => u[0] === key)) || V_GROUPS()[0];
+// the practice of a child: a contact with that role for this child, else one for everyone
+function practiceOf(k, role) {
+  const l = (store.contacts || []).filter(c => c.role === role);
+  return l.find(c => c.kid === k.id) || l.find(c => !c.kid) || null;
+}
+function practiceHtml(c, icon) {
+  return `<div class="upraxis"><span class="navic">${svg(icon)}</span><span class="navtx"><b>${esc(c.name)}</b>
+    ${c.phone ? `<a class="tel" href="tel:${esc(telOf(c.phone))}">${svg('phone')}${esc(c.phone)}</a>` : ''}
+    ${c.address ? `<a class="tel" href="${esc(mapsUrl(c.address))}" target="_blank" rel="noopener">${svg('pin')}${esc(c.address)}</a>` : ''}</span></div>`;
+}
+// an appointment for this visit in the calendar (an event of this child whose title starts with the key, today or later)
+const apptOf = (k, key) => (store.cal || []).filter(e => e.kind === 'event' && !e.repeat && (e.kids || []).includes(k.id) && e.date >= kOf(today0()) && String(e.title || '').split(' ')[0] === key)
+  .sort((a, b) => a.date.localeCompare(b.date))[0] || null;
+// "Termin eintragen": a new calendar entry, filled in: "U7 Kinderarzt", the child, me, "Wichtig", the practice
+function uAppt(kidId, key) {
+  const k = kidById(kidId); if (!k || typeof calDraft !== 'function' || !calEdit()) return;
+  const g = vGroupOf(key), x = uList(k, g.list).find(y => y.key === key), pr = practiceOf(k, g.role), t = today0();
+  const from = x?.w && x.w.from > t ? x.w.from : t;
+  CAL.edit = calDraft('event', { title: `${key} ${g.doc}`, date: kOf(from), kids: [k.id], who: meId() ? [meId()] : [], pin: calPinsComing().length < PIN_MAX,
+    place: String(pr?.address || pr?.name || '').slice(0, 80), note: pr ? [pr.name, pr.phone].filter(Boolean).join(', ').slice(0, 200) : '' });
+  CAL.series = null; go({ type: 'wir', page: 'calentry' });
+}
 const U_VISITS = [['U1', 'b', 1, 1], ['U2', 'd', 3, 10], ['U3', 'w', 4, 5], ['U4', 'm', 3, 4], ['U5', 'm', 6, 7], ['U6', 'm', 10, 12], ['U7', 'm', 21, 24], ['U7a', 'm', 34, 36], ['U8', 'm', 46, 48], ['U9', 'm', 60, 64]];
 const addMonthsDay = (d, n) => { const y = d.getFullYear(), m = d.getMonth() + n; return new Date(y, m, Math.min(d.getDate(), new Date(y, m + 1, 0).getDate())); };
 function uSpan(B, [, unit, a, b]) {
@@ -728,25 +759,24 @@ function uRange(w) {
   return tl('{from} bis {to}', { from: w.from.toLocaleDateString(LOCALE, sameY ? o : oy), to });
 }
 // every U of a child with its window and state: done, now (window open), later, missed (over, not entered)
-function uList(k) {
+function uList(k, visits = U_VISITS) {
   const t = today0(), done = (typeof checkupsOf === 'function' ? checkupsOf(k.checkups) : k.checkups) || {};
-  return U_VISITS.map(u => {
+  return visits.map(u => {
     const w = uWindow(k, u), d = done[u[0]] || null;
     return { key: u[0], u, w, done: d, state: !w ? '' : d ? 'done' : w.to < t ? 'missed' : w.from <= t ? 'now' : 'later' };
   });
 }
-const uNext = k => uList(k).find(x => x.w && (x.state === 'now' || x.state === 'later'));
+const uNext = (k, visits = U_VISITS) => uList(k, visits).find(x => x.w && (x.state === 'now' || x.state === 'later'));
 const uText = x => tl('{u}: {when}, also {range}', { u: x.key, when: uLabel(x.u), range: uRange(x.w) });
 const uDoneText = d => (d === true ? tl('erledigt') : tl('erledigt am {date}', { date: new Date(d + 'T12:00').toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }) }));
 // the child's page: the next one with its window, the ones whose window has begun with "erledigt" or "nicht eingetragen"
 function uVisitsHtml(k) {
   if (k.remote || !k.id) return '';
-  const list = uList(k), next = uNext(k), t = today0();
+  const t = today0();
   const edit = canEditFamily() && typeof auth !== 'undefined' && !!auth?.family && isPbId(k.id), ok = !!k.uConsentAt;
-  const top = `<div class="sec uvisits"><h4>${tl('Vorsorge (U-Untersuchungen)')}<small>${tl('Sieht nur die Familie, nicht Helfer:innen')}</small></h4>`;
-  const note = `<p class="note">${tl('Termine nach den Kinder-Richtlinien. Die genauen Zeiträume sagt euch die Kinderarztpraxis.')}</p></div>`;
-  if (!list.some(x => x.w)) return `${top}<p class="muted text">${tl('Mit dem Geburtsmonat zeigt Djuu hier, wann welche U-Untersuchung ansteht.')}</p>${note}`;
-  const begun = list.filter(x => x.w && x.w.from <= t);
+  const top = `<div class="sec uvisits"><h4>${tl('Vorsorge')}<small>${tl('Sieht nur die Familie, nicht Helfer:innen')}</small></h4>`;
+  const note = `<p class="note">${tl('Zeiträume nach den Richtlinien des G-BA (Kinder-Richtlinie, zahnärztliche Früherkennung). Die genauen Termine sagt euch die Praxis.')}</p></div>`;
+  if (!uList(k).some(x => x.w)) return `${top}<p class="muted text">${tl('Mit dem Geburtsmonat zeigt Djuu hier, wann welche Untersuchung beim Kinderarzt und beim Zahnarzt ansteht.')}</p>${note}`;
   const state = x => (x.state === 'done' ? uDoneText(x.done) : x.state === 'now' ? tl('jetzt') : tl('nicht eingetragen'));
   const row = x => `<li><button type="button" class="prow urow ${x.state}" data-uopen="${esc(k.id)}|${x.key}"${edit ? '' : ' disabled'}><span class="ukey">${esc(x.key)}</span><span class="navtx"><b>${esc(uLabel(x.u))}</b><small>${esc(uRange(x.w))}</small><small class="ustate">${esc(state(x))}</small></span></button></li>
     ${W.uOpen === `${k.id}|${x.key}` && edit ? `<li class="uedit">${ok ? '' : `<label class="consent ucons"><input type="checkbox" id="uOk"> <span>${esc(U_CONSENT(k.name || tl('Kind')))} <a href="legal.html#datenschutz" target="_blank" rel="noopener">${tl('Datenschutz')}</a></span></label>`}
@@ -755,21 +785,37 @@ function uVisitsHtml(k) {
       ${x.done ? `<button type="button" class="chip" data-uundo="${esc(k.id)}|${x.key}">${tl('Nicht erledigt')}</button>` : ''}</div></li>` : ''}`;
   const by = k.uConsentBy && adultById(k.uConsentBy)?.name, at = k.uConsentAt ? new Date(String(k.uConsentAt).replace(' ', 'T')).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   const consent = ok && canEditFamily() ? `<p class="note ucons">${esc(by ? tl('Einwilligung vom {date} ({name}).', { date: at, name: by }) : tl('Einwilligung vom {date}.', { date: at }))} <button type="button" class="linkbtn" data-urevoke="${esc(k.id)}">${tl('Widerrufen')}</button></p>` : '';
-  return `${top}${next ? `<div class="card unext"><small>${next.state === 'now' ? tl('Jetzt dran') : tl('Als Nächstes')}</small><b>${esc(uText(next))}</b></div>` : ''}
-    ${begun.length ? `<ol class="card plist ulist">${begun.map(row).join('')}</ol>` : ''}${consent}${note}`;
+  const canCal = typeof calEdit === 'function' && calEdit() && typeof auth !== 'undefined' && !!auth?.family;
+  const group = g => {
+    const list = uList(k, g.list), next = uNext(k, g.list), begun = list.filter(x => x.w && x.w.from <= t), pr = practiceOf(k, g.role);
+    const appt = next && apptOf(k, next.key);
+    const when = e => `${dOf(e.date).toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'long' })}${e.from ? ` ${e.from}` : ''}`;
+    const act = !next ? '' : appt ? `<button type="button" class="linkbtn uappt" data-calhub="${esc(appt.date)}">${svg('cal')}${esc(tl('Termin: {when}', { when: when(appt) }))}</button>`
+      : canCal ? `<button type="button" class="linkbtn plus uappt" data-uappt="${esc(k.id)}|${next.key}">${svg('plus')}${tl('Termin eintragen')}</button>` : '';
+    const after = g.id === 'z' && !next && list.every(x => x.w && x.w.to < t) ? `<p class="muted text">${tl('Ab 6 Jahren: zweimal im Jahr zur Kontrolle beim Zahnarzt (Individualprophylaxe).')}</p>` : '';
+    return `<h5 class="ugroup">${svg(g.icon)}${esc(g.title)}</h5>
+      ${next ? `<div class="card unext"><small>${next.state === 'now' ? tl('Jetzt dran') : tl('Als Nächstes')}</small><b>${esc(uText(next))}</b>${act}</div>` : after}
+      ${pr ? practiceHtml(pr, g.icon) : contactsEdit() ? `<button type="button" class="linkbtn plus" data-ctpraxis="${esc(k.id)}|${g.role}">${svg('plus')}${esc(g.add)}</button>` : ''}
+      ${begun.length ? `<ol class="card plist ulist">${begun.map(row).join('')}</ol>` : ''}`;
+  };
+  return `${top}${V_GROUPS().map(group).join('')}${consent}${note}`;
 }
-// Wir reminders (app.js wirRemindCard): the next U of each child when its window opens, and again two weeks before it closes
+// Wir reminders (app.js wirRemindCard): the next U and the next Z of each child when its window opens, and again two weeks
+// before it closes; with the practice (name, phone). Not when an appointment for it is in the calendar.
 function uReminders(t) {
   const out = [];
   for (const k of store.profile.kids || []) {
     if (k.remote || !k.id) continue;
-    const x = uNext(k); if (!x || x.state !== 'now') continue;
-    const { from, to } = x.w, closeFrom = addDays(to, -13);
-    const phase = t >= closeFrom ? 'close' : t <= addDays(from, 13) ? 'open' : '';
-    if (!phase) continue;
-    const until = to.toLocaleDateString(LOCALE, x.w.exact ? { day: 'numeric', month: 'long' } : { month: 'long' });
-    out.push({ at: phase === 'open' ? from : to, key: `u:${k.id}:${x.key}:${phase}`,
-      html: key => remindHtml(key, tl('{u} für {name}: bis {date} beim Kinderarzt', { u: x.key, name: k.name || tl('Kind'), date: until }), uLabel(x.u), `data-wirperson="${esc(k.id)}"`) });
+    for (const g of V_GROUPS()) {
+      const x = uNext(k, g.list); if (!x || x.state !== 'now' || apptOf(k, x.key)) continue;
+      const { from, to } = x.w, closeFrom = addDays(to, -13);
+      const phase = t >= closeFrom ? 'close' : t <= addDays(from, 13) ? 'open' : '';
+      if (!phase) continue;
+      const until = to.toLocaleDateString(LOCALE, x.w.exact ? { day: 'numeric', month: 'long' } : { month: 'long' });
+      const pr = practiceOf(k, g.role), title = g.id === 'z' ? tl('{u} für {name}: bis {date} beim Zahnarzt', { u: x.key, name: k.name || tl('Kind'), date: until }) : tl('{u} für {name}: bis {date} beim Kinderarzt', { u: x.key, name: k.name || tl('Kind'), date: until });
+      out.push({ at: phase === 'open' ? from : to, key: `u:${k.id}:${x.key}:${phase}`,
+        html: key => remindHtml(key, title, [uLabel(x.u), pr?.name, pr?.phone].filter(Boolean).join(' · '), `data-wirperson="${esc(k.id)}"`) });
+    }
   }
   return out;
 }
@@ -789,7 +835,7 @@ async function consentCheckup(kidId, key, value) {
 // taking the consent back deletes every entry of this child's Vorsorge on the server and on this phone
 async function revokeCheckups(kidId) {
   const k = kidById(kidId); if (!k || !canEditFamily() || !auth?.family) return;
-  if (!confirm(tl('Einwilligung widerrufen? Djuu löscht dann alle eingetragenen U-Untersuchungen von {name}.', { name: k.name || tl('Kind') }))) return;
+  if (!confirm(tl('Einwilligung widerrufen? Djuu löscht dann alle eingetragenen Vorsorgeuntersuchungen von {name}.', { name: k.name || tl('Kind') }))) return;
   W.busy = true; renderPanel();
   try {
     const rec = await api('PATCH', `/api/collections/members/records/${k.id}`, { checkups_consent_by: '' });
@@ -806,7 +852,7 @@ function setCheckup(kidId, key, value) {
 }
 
 // ---------- Wichtige Kontakte (contacts): everyone in the Wir reads them, helpers too; the family group changes them ----------
-const CONTACT_ROLES = () => [['kita', tl('Kita'), 'house'], ['arzt', tl('Kinderarzt'), 'cross'], ['babysitter', tl('Babysitter'), 'heart'], ['familie', tl('Großeltern und Familie'), 'people'], ['other', tl('Sonstiges'), 'phone']];
+const CONTACT_ROLES = () => [['kita', tl('Kita'), 'house'], ['arzt', tl('Kinderarzt'), 'cross'], ['zahnarzt', tl('Zahnarzt'), 'tooth'], ['babysitter', tl('Babysitter'), 'heart'], ['familie', tl('Großeltern und Familie'), 'people'], ['other', tl('Sonstiges'), 'phone']];
 const contactsSee = () => signedIn() && !!meAdult() && !expired(meAdult()) && !(typeof MISSING !== 'undefined' && MISSING.has('contacts'));
 const contactsEdit = () => contactsSee() && canEditFamily();
 const roleOf = c => CONTACT_ROLES().find(r => r[0] === c.role) || CONTACT_ROLES()[4];
@@ -818,7 +864,7 @@ function contactCard(c, edit) {
   return `<li class="ctcard"><div class="cthead"><span class="navic">${svg(r[2])}</span><span class="navtx"><b>${esc(c.name)}${unsavedMark(c)}</b><small>${esc([r[1], kid ? tl('für {name}', { name: kid.name || tl('Kind') }) : ''].filter(Boolean).join(' · '))}</small></span>
       ${edit ? `<button type="button" class="round sm" data-ctedit="${esc(c.id)}" aria-label="${tl('Bearbeiten')}">${svg('edit')}</button>` : ''}</div>
     ${c.phone || c.email ? `<div class="ctacts">${c.phone ? `<a class="tel" href="tel:${esc(telOf(c.phone))}">${svg('phone')}${esc(c.phone)}</a>` : ''}${c.email && CT_MAIL.test(c.email) ? `<a class="tel" href="mailto:${esc(c.email)}">${svg('mail')}${esc(c.email)}</a>` : ''}</div>` : ''}
-    ${c.address ? `<p class="ctline">${esc(c.address)}</p>` : ''}${c.note ? `<p class="ctline muted">${esc(c.note)}</p>` : ''}</li>`;
+    ${c.address ? `<p class="ctline"><a class="tel" href="${esc(mapsUrl(c.address))}" target="_blank" rel="noopener">${svg('pin')}${esc(c.address)}</a></p>` : ''}${c.note ? `<p class="ctline muted">${esc(c.note)}</p>` : ''}</li>`;
 }
 function contactsView() {
   if (!contactsSee()) return `${head(tl('Wichtige Kontakte'))}<div class="empty"><b>${tl('Die Kontakte sind für dich nicht freigegeben.')}</b></div>`;
@@ -961,6 +1007,8 @@ document.addEventListener('click', e => {
   else if (d.urevoke) revokeCheckups(d.urevoke);
   else if (d.uundo) { const [kid, key] = d.uundo.split('|'); setCheckup(kid, key, null); }
   else if (d.ctnew) { W.ct = { id: '', role: 'kita', name: '', kid: d.ctnew === '1' ? '' : d.ctnew }; go({ type: 'wir', page: 'contact' }); }
+  else if (d.ctpraxis) { const [kid, role] = d.ctpraxis.split('|'); W.ct = { id: '', role: role === 'zahnarzt' ? 'zahnarzt' : 'arzt', name: '', kid: kid || '' }; go({ type: 'wir', page: 'contact' }); }
+  else if (d.uappt) { const [kid, key] = d.uappt.split('|'); uAppt(kid, key); }
   else if (d.ctedit) { const c = (store.contacts || []).find(x => x.id === d.ctedit); if (c) { W.ct = { ...c }; go({ type: 'wir', page: 'contact' }); } }
   else if (d.ctrole) { ctRead(); W.ct.role = d.ctrole; renderPanel(); }
   else if ('ctkid' in d) { ctRead(); W.ct.kid = d.ctkid; renderPanel(); }
@@ -972,7 +1020,7 @@ document.addEventListener('click', e => {
 });
 
 // ---------- Ich & Einstellungen › Mitteilungen aufs Handy: push messages on this phone, per topic, all off until switched on ----------
-const PUSH_TOPICS = () => [['cal', tl('Kalender-Erinnerungen'), tl('Zu Einträgen mit Erinnerung, die dich betreffen')],
+const PUSH_TOPICS = () => [['cal', tl('Kalender-Erinnerungen'), tl('Zu Einträgen mit Erinnerung oder „Wichtig“, die dich betreffen')],
   ['pickup', tl('Abholen und Bringen'), tl('Wenn jemand übernimmt oder sich etwas ändert, das dich betrifft')],
   ['lists', tl('Listen'), tl('Neue Einträge in Listen, denen du folgst. Folgen schaltest du in der Liste ein.')],
   ['wish', tl('Wunschlisten'), tl('Erinnerung an Wunschlisten (Geburtstage, Weihnachten)')]].filter(([k]) => k !== 'wish' || meAdult()?.grp !== 'helper');

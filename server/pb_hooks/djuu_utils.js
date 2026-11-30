@@ -151,7 +151,8 @@ function ageRange(ym, day) {
 
 // Vorsorge (members.checkups, migration 1764200000): { "U7": "YYYY-MM-DD" | true }, only on children. Unknown keys, days that
 // do not exist or lie in the future are dropped. Returns false when a non-child should get them (the request is refused).
-const CHECKUPS = ["U1", "U2", "U3", "U4", "U5", "U6", "U7", "U7a", "U8", "U9"];
+// U1–U9 at the paediatrician (Kinder-Richtlinie), Z1–Z6 at the dentist (FU-Richtlinie, since 1 Jan 2026)
+const CHECKUPS = ["U1", "U2", "U3", "U4", "U5", "U6", "U7", "U7a", "U8", "U9", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6"];
 function cleanCheckups(record) {
   let v = null;
   try { v = JSON.parse(record.getString("checkups") || "null"); } catch (e) { v = null; }

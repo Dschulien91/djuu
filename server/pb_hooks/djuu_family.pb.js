@@ -72,6 +72,17 @@ const calEntryCheck = (e) => {
   const fam = e.record.getString("family");
   const alarmNew = e.record.getString("alarm") && (e.record.isNew() || !e.record.original().getString("alarm"));
   if (alarmNew && fam && e.app.countRecords("cal_entries", $dbx.exp("family = {:f} AND alarm != ''", { f: fam })) >= 200) return limit();
+  // "Wichtig" (migration 1764400000): only single events (no repeat, not Bringen/Abholen or closing days); at most 3 coming
+  // ones per Wir (today and later, Hamburg time)
+  if (e.record.collection().fields.getByName("pin") && e.record.getBool("pin")) {
+    if (e.record.getString("kind") !== "event" || e.record.getString("repeat")) e.record.set("pin", false);
+    else if (fam && (e.record.isNew() || !e.record.original().getBool("pin"))) {
+      const today = require(`${__hooks}/djuu_push.js`).hamburgYmd(Date.now());
+      if (e.app.countRecords("cal_entries", $dbx.exp("family = {:f} AND pin = 1 AND date >= {:d} AND id != {:id}", { f: fam, d: today, id: e.record.id })) >= 3) {
+        return e.json(400, { status: 400, code: "pin_limit", message: "Es gibt schon 3 wichtige Termine.", data: {} });
+      }
+    }
+  }
   return e.next();
 };
 onRecordCreateRequest(calEntryCheck, "cal_entries");

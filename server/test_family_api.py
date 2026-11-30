@@ -4,7 +4,7 @@ followed lists with push messages (members.follow_lists, push_queue), wish lists
 children's sizes, push topic 'wish' and its reminder scan), linked calendars (cal_links: rules, hidden address, host
 allowlist, 5 per person, cleanup when someone leaves; the iCalendar reader djuu_ics.js through a test route), including permission attacks
 (helper, expired helper, other Wir, stranger).
-Also the family's important contacts (contacts) and the children's Vorsorge (members.checkups, never seen by helpers, only
+Also "Wichtig" entries (cal_entries.pin, read by the named helper, reminders), the family's important contacts (contacts) and the children's Vorsorge (members.checkups, never seen by helpers, only
 with an explicit consent), and that health data is stored encrypted (djuu_seal.js).
 Run like test_api.py: python3 test_family_api.py http://<container-ip>:8090 <admin-email> <admin-password>
 With DJUU_DB=<path of data.db> (read only) it also looks into the database: the health fields must be encrypted there.
@@ -811,6 +811,60 @@ try:
           and not any(m.get('checkups') for m in exh['wir']['collections'].get('members', [])) and '2021-06-20' not in txt and KID not in json.dumps(exh['wir']['collections'].get('members', [])), (st, txt[:300]))
     st, txt = raw_get('/api/djuu/export', D)
     check('export (other Wir): none of these contacts', st == 200 and 'Kita Sonnenschein' not in txt and CT1 not in txt, st)
+
+    # ---------------- Z1–Z6 (dentist), contacts "zahnarzt" (migration 1764400000) ----------------
+    s, x = call('PATCH', f'/api/collections/members/records/{KID}', B, {'checkups': {'U1': True, 'U3': '2021-06-20', 'Z1': '2021-12-01', 'Z7': True}})
+    check('checkups: Z1 at the dentist is kept, unknown Z7 dropped', s == 200 and x.get('checkups') == {'U1': True, 'U3': '2021-06-20', 'Z1': '2021-12-01'}, (s, x))
+    s, x = create(CT, A, {'family': FAM, 'name': 'Zahnarztpraxis Lächeln', 'role': 'zahnarzt', 'phone': '040 999', 'address': 'Osterstraße 1, 20259 Hamburg', 'kid': KID})
+    check('contacts: the role "zahnarzt"', s == 200 and x.get('role') == 'zahnarzt', (s, x))
+
+    # ---------------- "Wichtig" (cal_entries.pin) ----------------
+    CE = '/api/collections/cal_entries/records'
+    call('POST', '/api/djuu/member', A, {'id': MH, 'perms': {'perm_cal': 'none'}})
+    in_days = lambda n: ymd(datetime.date.today() + datetime.timedelta(days=n))
+    s, p1 = create(CE, A, {'family': FAM, 'kind': 'event', 'title': 'Weihnachtsmarkt', 'date': in_days(5), 'time_from': '15:00', 'who': [MH], 'kids': [KID], 'pin': True, 'added_by': MA})
+    check('pin: a single event can be "Wichtig"', s == 200 and p1.get('pin') is True, (s, p1))
+    s, p2 = create(CE, A, {'family': FAM, 'kind': 'event', 'title': 'U7 Kinderarzt', 'date': in_days(6), 'who': [MB], 'kids': [KID], 'pin': True, 'added_by': MA})
+    s, p3 = create(CE, A, {'family': FAM, 'kind': 'event', 'title': 'Basteln', 'date': in_days(7), 'who': [MH], 'added_by': MA})
+    s, pr = create(CE, A, {'family': FAM, 'kind': 'event', 'title': 'Turnen', 'date': in_days(1), 'repeat': 'weekly', 'pin': True, 'added_by': MA})
+    check('pin: not on a repeating entry (saved without)', s == 200 and pr.get('pin') is False, (s, pr))
+    s, pp = create(CE, A, {'family': FAM, 'kind': 'pickup', 'date': in_days(2), 'who': [MB], 'kids': [KID], 'pin': True, 'added_by': MA})
+    check('pin: not on Bringen/Abholen', s == 200 and pp.get('pin') is False, (s, pp))
+    seen = [r['id'] for r in (items(CE + '?perPage=200', H) or [])]
+    check('pin: a helper without calendar access reads the pinned entry they are named in, nothing else', seen == [p1.get('id')], seen)
+    s, x = call('GET', f"{CE}/{p3.get('id')}", H)
+    check('pin: … not an entry they are named in without "Wichtig"', s == 404, (s, x))
+    s, x = call('PATCH', f"{CE}/{p1.get('id')}", H, {'title': 'Weg'})
+    check('pin: … and cannot change it', s in REFUSED, (s, x))
+    check('pin: other Wir reads none of them', not [r for r in (items(CE + '?perPage=200', D) or []) if r['id'] in (p1.get('id'), p2.get('id'))], '')
+    # reminders of a pinned entry: one hour before, to the people named and the admins
+    try:
+        from zoneinfo import ZoneInfo
+        pstart = datetime.datetime.now(ZoneInfo('Europe/Berlin')) + datetime.timedelta(minutes=50)
+    except Exception:
+        pstart = datetime.datetime.utcnow() + datetime.timedelta(hours=1, minutes=50)
+    for k in 'ABH':
+        create('/api/collections/push_subs/records', {'A': A, 'B': B, 'H': H}[k], {'user': users[k]['id'], 'endpoint': ep(), 'keys': K1, 'topics': ['cal'], 'lang': 'de'})
+    s, p4 = create(CE, A, {'family': FAM, 'kind': 'event', 'title': 'Laternelaufen', 'date': pstart.strftime('%Y-%m-%d'), 'time_from': pstart.strftime('%H:%M'), 'who': [MH], 'pin': True, 'added_by': MB})
+    check('pin: a third coming one', s == 200 and p4.get('pin') is True, (s, p4))
+    s, x = create(CE, A, {'family': FAM, 'kind': 'event', 'title': 'Zu viel', 'date': in_days(9), 'pin': True, 'added_by': MA})
+    check('pin: at most 3 coming ones per Wir', s == 400 and code(x) == 'pin_limit', (s, x))
+    s, x = call('PATCH', f"{CE}/{p3.get('id')}", A, {'pin': True})
+    check('pin: … also when an existing entry gets it', s == 400 and code(x) == 'pin_limit', (s, x))
+    s, x = call('PATCH', f"{CE}/{p1.get('id')}", A, {'title': 'Weihnachtsmarkt mit Oma'})
+    check('pin: changing a pinned entry is not refused by the limit', s == 200 and x.get('pin') is True, (s, x))
+    SECRET = os.environ.get('DJUU_PUSH_SECRET', '')
+    if SECRET:
+        cq = lambda k: [q for q in (items(f"/api/collections/push_queue/records?perPage=200&filter={urllib.request.quote('user=' + chr(39) + users[k]['id'] + chr(39) + ' && topic=' + chr(39) + 'cal' + chr(39))}", SU) or []) if 'Laternelaufen' in q.get('title', '')]
+        s, x = call('POST', '/api/djuu/push/claim', None, {}, headers={'X-Djuu-Push': SECRET})
+        qh, qa, qb = cq('H'), cq('A'), cq('B')
+        check('pin: one hour before, the helper named gets "Wichtig: …" (no calendar access needed)', s == 200 and len(qh) == 1 and qh[0]['title'] == 'Wichtig: Laternelaufen' and qh[0]['url'] == './#wir', (s, qh))
+        check('pin: … the admin too', len(qa) == 1 and qa[0]['url'] == './#wir=cal', qa)
+        check('pin: … not the others of the family', qb == [], qb)
+        s, x = call('POST', '/api/djuu/push/claim', None, {}, headers={'X-Djuu-Push': SECRET})
+        check('pin: … and only once', len(cq('H')) == 1 and len(cq('A')) == 1, (cq('H'), cq('A')))
+    else:
+        skip('pin: reminders', 'set DJUU_PUSH_SECRET to run them (stop the push container meanwhile)')
 
     # ---------------- expired helper ----------------
     s, x = call('POST', '/api/djuu/member', A, {'id': MH, 'until': '2020-01-01'})

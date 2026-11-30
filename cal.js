@@ -293,7 +293,7 @@ function calRow(it, k) {
   const take = run && edit && !mine && k >= kOf(today0()) ? `<button type="button" class="chip" data-caltake="${esc(e.id)}|${k0}">${tl('Ich übernehme')}</button>` : '';
   const undo = run && edit && e.overrides?.[k0] === me ? `<button type="button" class="linkbtn" data-calgive="${esc(e.id)}|${k0}">${tl('Doch nicht')}</button>` : '';
   return `<li class="calrow${e.kind === 'closed' ? ' allday closed' : ''}${e.unsaved ? ' unsavedrow' : ''} ${kc}"><button type="button" class="calmain"${itemAct(it, k)}><span class="caltime">${e.kind === 'closed' ? svg('house') : esc(o.from || tl('ganztags'))}</span>
-    <span class="navtx"><b>${esc(entryTitle(o, k))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${whoAvatars(run ? it.who : (e.kind === 'closed' ? e.kids || [] : (o.who || []).concat(o.kids || [])))}</button>
+    <span class="navtx"><b>${e.pin ? svg('flag', 'i pinflag') : ''}${esc(entryTitle(o, k))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${whoAvatars(run ? it.who : (e.kind === 'closed' ? e.kids || [] : (o.who || []).concat(o.kids || [])))}</button>
     ${take || undo ? `<div class="calacts">${take}${undo}</div>` : ''}${unsavedMark(e)}</li>`;
 }
 const noteShort = t => { const s = String(t || '').trim().replace(/\s+/g, ' '); return s.length > 60 ? s.slice(0, 59) + '…' : s; };
@@ -319,7 +319,7 @@ function laterRow(it) {
   const e = it.e, o = it.o, run = isRun(e);
   const sub = [day, e.kind === 'closed' ? '' : o.from ? timeText(o) : tl('ganztags'), o.place, e.repeat && !o.changed ? CAL_REPEATS().find(r => r[0] === e.repeat)?.[1] : ''].filter(Boolean).join(' · ');
   return `<li class="calrow${e.kind === 'closed' ? ' allday closed' : ''} kc k-${e.kind}"><button type="button" class="calmain"${itemAct(it, it.k)}><span class="caltime">${e.kind === 'closed' ? svg('house') : svg('cal')}</span>
-    <span class="navtx"><b>${esc(entryTitle(o, it.k))}</b><small>${esc(sub)}</small></span>${whoAvatars(run ? it.who : (e.kind === 'closed' ? e.kids || [] : (o.who || []).concat(o.kids || [])))}</button></li>`;
+    <span class="navtx"><b>${e.pin ? svg('flag', 'i pinflag') : ''}${esc(entryTitle(o, it.k))}</b><small>${esc(sub)}</small></span>${whoAvatars(run ? it.who : (e.kind === 'closed' ? e.kids || [] : (o.who || []).concat(o.kids || [])))}</button></li>`;
 }
 
 // ---- Tag, 3 Tage, Woche: all-day row on top, then the hours ----
@@ -371,7 +371,7 @@ function calGridHtml() {
     const blocks = calLayout(timed).map(({ it, col, n: m }) => {
       const dur = Math.max(it.to - it.from, 20), sub = [itemTime(it), it.src === 'entry' && isRun(it.e) ? joinNames(nameList(it.who)) : it.place].filter(Boolean).join(' · ');
       return `<button type="button" class="cgev k-${it.kind}${dur < 45 ? ' short' : ''}${m >= 3 && n === 7 && !desktop() ? ' thin' : ''}"${itemAct(it, k)} style="${kindCss(it)}top:calc(var(--hh) * ${(it.from / 60).toFixed(3)});height:calc(var(--hh) * ${(dur / 60).toFixed(3)} - 2px);left:calc(${(100 * col / m).toFixed(2)}% + 1px);width:calc(${(100 / m).toFixed(2)}% - 2px)"
-        aria-label="${esc(it.title)}, ${esc(itemTime(it))}"><b>${esc(it.title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+        aria-label="${esc(it.title)}, ${esc(itemTime(it))}"><b>${it.src === 'entry' && it.e.pin ? svg('flag', 'i pinflag') : ''}${esc(it.title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
     }).join('');
     return `<div class="cgcol${k === today ? ' today' : ''}${edit ? ' canadd' : ''}" data-calslot="${k}">${blocks}${k === today ? `<i class="cgnow" style="top:calc(var(--hh) * ${(nowMin / 60).toFixed(3)})" aria-hidden="true"></i>` : ''}</div>`;
   }).join('');
@@ -528,15 +528,39 @@ function calInfoView() {
   const o = occOf(e, x.k0), run = isRun(e), who = run ? runWho(e, o, x.k0) : (o.who || []).concat(o.kids || []);
   const d = dOf(x.k), range = e.kind === 'closed' || (!e.repeat && e.end) ? `${d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' })} – ${dOf(e.end || e.date).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' })}` : '';
   const rows = [[svg('clock'), range || `${d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' })} · ${e.kind === 'closed' ? tl('ganztags') : timeText(o)}`],
-    o.place ? [svg('pin'), o.place] : null, who.length ? [svg('user'), run ? (e.kind === 'pickup' ? tl('holt ab: {who}', { who: joinNames(nameList(who)) }) : tl('bringt: {who}', { who: joinNames(nameList(who)) })) : joinNames(nameList(who))] : null,
-    o.note ? [svg('info'), o.note] : null, e.repeat ? [svg('repeat'), CAL_REPEATS().find(r => r[0] === e.repeat)?.[1] || ''] : null].filter(Boolean);
-  return `${head(esc(entryTitle(o, x.k)))}<div class="card navlist">${rows.map(([ic, t]) => `<div class="navrow static"><span class="navic">${ic}</span><span class="navtx"><b>${esc(t)}</b></span></div>`).join('')}</div>
+    o.place ? [svg('pin'), o.place, mapsUrl(o.place)] : null, who.length ? [svg('user'), run ? (e.kind === 'pickup' ? tl('holt ab: {who}', { who: joinNames(nameList(who)) }) : tl('bringt: {who}', { who: joinNames(nameList(who)) })) : joinNames(nameList(who))] : null,
+    o.note ? [svg('info'), o.note, '', true] : null, e.repeat ? [svg('repeat'), CAL_REPEATS().find(r => r[0] === e.repeat)?.[1] || ''] : null].filter(Boolean);
+  const cell = (t, href, tel) => href ? `<a class="tel" href="${esc(href)}" target="_blank" rel="noopener">${esc(t)}</a>` : tel ? telLinks(t) : esc(t);
+  return `${head(esc(entryTitle(o, x.k)))}<div class="card navlist">${rows.map(([ic, t, href, tel]) => `<div class="navrow static"><span class="navic">${ic}</span><span class="navtx"><b>${cell(t, href, tel)}</b></span></div>`).join('')}</div>
     <p class="note">${tl('Nur zum Ansehen. Ändern kann, wer den Kalender bearbeiten darf.')}</p>`;
 }
 
 // ---------- One screen: Was, Wann, Wiederholen, Wer, Wo, Erinnerung ----------
 function calDraft(kind, extra = {}) {
-  return { id: '', kind, title: '', date: kOf(today0()), end: '', from: '', to: '', repeat: '', until: '', who: [], kids: [], place: '', alarm: '', note: '', overrides: {}, ...extra };
+  return { id: '', kind, title: '', date: kOf(today0()), end: '', from: '', to: '', repeat: '', until: '', who: [], kids: [], place: '', alarm: '', note: '', overrides: {}, pin: false, ...extra };
+}
+// "Wichtig": single events from today on, at most 3 per Wir (the server checks the same, djuu_family.pb.js)
+const PIN_MAX = 3;
+const calPinsComing = (exceptId = '') => (store.cal || []).filter(e => e.pin && e.kind === 'event' && !e.repeat && e.date >= kOf(today0()) && e.id !== exceptId);
+// the pinned entries this person sees at the top of Wir: those they take care of, all for admins, all when nobody is named;
+// closed for oneself with the cross (store.prompted.pin["id:date"])
+function calPins() {
+  const me = meId(), gone = store.prompted?.pin || {};
+  return calPinsComing().filter(e => (!(e.who || []).length || e.who.includes(me) || isAdmin()) && !gone[`${e.id}:${e.date}`])
+    .sort((a, b) => (a.date + (a.from || '')).localeCompare(b.date + (b.from || ''))).slice(0, PIN_MAX);
+}
+function calPinCards() {
+  const t = today0();
+  return calPins().map(e => {
+    const d = dOf(e.date), n = Math.round((new Date(e.date + 'T00:00') - t) / 864e5);
+    const day = n === 0 ? tl('Heute') : n === 1 ? tl('Morgen') : d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
+    const kids = (e.kids || []).length ? ` · ${joinNames(nameList(e.kids))}` : '';
+    const who = (e.who || []).length ? tl('kümmert sich: {who}', { who: joinNames(nameList(e.who)) }) : '';
+    const open = calSee() ? ` data-calhub="${esc(e.date)}"` : ' disabled';
+    return `<div class="askcard pincard"><div class="pmain"><button type="button" class="rmain"${open}><small>${svg('flag')}${tl('Wichtig')}</small><b>${esc(e.title)}${esc(kids)}</b><span>${esc([day + (e.from ? ` ${e.from}` : ''), who].filter(Boolean).join(' · '))}</span></button>
+      ${e.place ? `<a class="tel" href="${esc(mapsUrl(e.place))}" target="_blank" rel="noopener">${svg('pin')}${esc(e.place)}</a>` : ''}${e.note ? `<p class="pnote">${telLinks(e.note)}</p>` : ''}</div>
+      <button type="button" class="round sm" data-pinx="${esc(e.id)}:${esc(e.date)}" aria-label="${tl('Ausblenden')}">${svg('close')}</button></div>`;
+  }).join('');
 }
 function calEntryView() {
   const D = CAL.edit;
@@ -562,12 +586,20 @@ function calEntryView() {
       ${closed ? '' : `<p class="note">${tl('Ohne Uhrzeit gilt der Eintrag den ganzen Tag.')}</p>`}</div>
     ${closed || one ? '' : `<div class="field"><label for="calRepeat">${tl('Wiederholen')}</label><select id="calRepeat">${CAL_REPEATS().map(([v, l]) => `<option value="${v}"${D.repeat === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
       ${D.repeat ? `<label class="small" for="calUntil">${tl('Bis (freiwillig)')}</label><input id="calUntil" type="date" value="${esc(D.until)}" min="${esc(D.date)}">` : ''}</div>`}
-    ${closed ? '' : `<div class="field"><label>${run ? (D.kind === 'pickup' ? tl('Wer holt ab?') : tl('Wer bringt?')) : tl('Wer')}</label>${chips(run ? adults : adults.concat(kids), run ? D.who : D.who.concat(D.kids), run ? 'data-calrun' : 'data-calwho')}</div>`}
+    ${run ? `<div class="field"><label>${D.kind === 'pickup' ? tl('Wer holt ab?') : tl('Wer bringt?')}</label>${chips(adults, D.who, 'data-calrun')}</div>` : ''}
+    ${run || closed ? '' : `${kids.length ? `<div class="field"><label>${tl('Für wen')} <small class="muted">${tl('freiwillig')}</small></label>${chips(kids, D.kids, 'data-calkid')}</div>` : ''}
+      <div class="field"><label>${tl('Wer kümmert sich?')} <small class="muted">${tl('freiwillig')}</small></label>${chips(adults, D.who, 'data-calwho')}
+        ${(() => { const nc = D.who.map(id => adultById(id)).filter(a => a && a.perms?.cal === 'none'); return nc.length ? `<p class="note">${esc(tl('{names} hat keinen Zugang zum Kalender und sieht diesen Eintrag nur mit „Wichtig“.', { names: joinNames(nc.map(a => a.name)) }))}</p>` : ''; })()}</div>`}
     <div class="field"><label for="calPlace">${tl('Wo')} <small class="muted">${tl('freiwillig')}</small></label><input id="calPlace" maxlength="80" value="${esc(D.place)}" placeholder="${closed ? tl('z. B. Kita Sonnenschein') : tl('z. B. Schule')}">
       ${places.length ? `<div class="fgrid">${places.map(p => `<button type="button" class="chip" data-calplace="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}</div>
     <div class="field"><label for="calNote">${tl('Notiz')} <small class="muted">${tl('freiwillig')}</small></label><textarea id="calNote" maxlength="200" rows="2" placeholder="${closed ? tl('z. B. Notbetreuung möglich') : tl('z. B. Turnbeutel mitgeben')}">${esc(D.note || '')}</textarea></div>
     ${closed ? '' : `<div class="field"><label for="calAlarm">${tl('Erinnerung')}</label><select id="calAlarm">${CAL_ALARMS().map(([v, l]) => `<option value="${v}"${D.alarm === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <p class="note">${tl('Die Erinnerung kommt von der Kalender-App, in der ihr den Familienkalender abonniert habt.')}</p></div>`}
+    ${D.kind === 'event' && !D.repeat && !one ? (() => {
+      const full = !D.pin && calPinsComing(D.id).length >= PIN_MAX;
+      return `<div class="card navlist calpinbox"><label class="navrow switchrow"><span class="navic">${svg('flag')}</span><span class="navtx"><b>${tl('Wichtig')}</b><small>${full ? tl('Es gibt schon 3 wichtige Termine. Nimm bei einem anderen „Wichtig“ heraus.') : tl('Oben in Wir für die, die sich kümmern, und die Admins. Mit Mitteilung am Vortag um 18 Uhr und eine Stunde vorher.')}</small></span>
+        <span class="tglr"><span class="tglbox"><input type="checkbox" role="switch" id="calPin" aria-label="${tl('Wichtig')}"${D.pin ? ' checked' : ''}${full ? ' disabled' : ''}></span></span></label></div>`;
+    })() : ''}
     ${one && changeOf(CAL.series, D.occ) ? `<p class="center"><button type="button" class="linkbtn" data-calrevert="1">${tl('Änderung für diesen Tag zurücknehmen')}</button></p>` : ''}
     <div class="stick"><button type="button" class="btn big primary" data-calsave="1">${tl('Speichern')}</button>${D.id ? `<button type="button" class="btn ghost" data-caldel="1">${one ? tl('Nur diesen löschen') : tl('Löschen')}</button>` : ''}</div>
     ${D.id && D.repeat && !D.occ ? `<p class="note center">${tl('Ändern und Löschen gilt für alle Wiederholungen.')}</p>` : ''}`;
@@ -586,6 +618,7 @@ function calReadForm() {
   if (v('calPlace') != null) D.place = v('calPlace').trim();
   if (v('calAlarm') != null) D.alarm = v('calAlarm');
   if (v('calNote') != null) D.note = v('calNote').trim().slice(0, 200);
+  const pin = document.getElementById('calPin'); if (pin) D.pin = pin.checked;
 }
 // open an entry; a repeating one opened from a day starts with "Nur dieser Termin"
 function calOpen(id, k0) {
@@ -642,6 +675,8 @@ function calSave() {
   if (!D.repeat) D.until = '';
   if (D.until && D.until < D.date) D.until = '';
   if (run) D.title = '';
+  if (D.kind !== 'event' || D.repeat) D.pin = false;
+  if (D.pin && !store.cal.find(e => e.id === D.id)?.pin && calPinsComing(D.id).length >= PIN_MAX) return toast(tl('Es gibt schon 3 wichtige Termine. Nimm bei einem anderen „Wichtig“ heraus.'));
   const rec = { ...D, id: D.id || pbId(), by: D.by || meId(), at: D.at || Date.now() };
   const i = store.cal.findIndex(e => e.id === rec.id);
   if (i >= 0) store.cal[i] = rec; else store.cal.push(rec);
@@ -861,6 +896,7 @@ document.addEventListener('click', e => {
   else if (d.caltoday) { CAL.date = kOf(today0()); CAL.menu = ''; CAL.scroll = null; CAL.span = 8; calRemember(); renderPanel(); }
   else if (d.calshift) calShift(+d.calshift);
   else if (d.calday) { CAL.view = 'day'; CAL.date = d.calday; CAL.menu = ''; CAL.scroll = null; calRemember(); renderPanel(); }
+  else if (d.pinx) { const p = store.prompted.pin = store.prompted.pin || {}; p[d.pinx] = Date.now(); save(); renderPanel(); }
   else if (d.calhub) { CAL.view = 'day'; CAL.date = d.calhub; CAL.menu = ''; CAL.scroll = null; calRemember(); go({ type: 'wir', page: 'cal' }); }
   else if (d.calsel) { CAL.date = d.calsel; calRemember(); renderPanel(); }
   else if (d.callink) { CAL.link = calLinkDraft(d.callink === 'new' ? '' : d.callink); go({ type: 'wir', page: 'callink' }); }

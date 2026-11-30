@@ -110,7 +110,8 @@ function occurrence(e, k) {
 function calPeople(app, familyId) {
   const out = {};
   for (const m of app.findRecordsByFilter("members", "family = {:f}", "created", 200, 0, { f: familyId })) {
-    out[m.id] = { id: m.id, name: m.getString("name"), user: m.getString("user"), ok: !!m.getString("user") && UTILS.canSee(m, "perm_cal") };
+    const active = !!m.getString("user") && !UTILS.expired(m);
+    out[m.id] = { id: m.id, name: m.getString("name"), user: m.getString("user"), ok: active && UTILS.canSee(m, "perm_cal"), active, admin: active && m.getBool("is_admin") };
   }
   return out;
 }
@@ -126,6 +127,9 @@ function entryTitle(e, kidsText, lang) {
 // minute ahead is queued for the people it involves (who contains them, or nobody named = everyone with calendar access).
 // Runs before every fetch of the sender (every 30 s); dedup keeps it to one message per occurrence. Entries without a time
 // remind as if they started at 09:00.
+// "Wichtig" (cal_entries.pin): also the day before at 18:00 and, with a time, one hour before; these go to the people in
+// `who` (also helpers without calendar access: they read a pinned entry they are named in) and the admins, or with nobody
+// named to everyone with calendar access. The title starts with "Wichtig:".
 // Cost: the database picks the candidates (entries with an alarm that happen on one of the 2-3 days in question by their
 // rule, or whose single-day changes name one of those days); only those are read, page by page. At most 200 entries
 // with an alarm per Wir (djuu_family.pb.js).
@@ -143,7 +147,8 @@ function candidateIds(app, days) {
   const coll = app.findCollectionByNameOrId("cal_entries");
   if (coll.fields.getByName("changes")) ors.push(`(${days.map((d, i) => `changes LIKE {:l${i}}`).join(" OR ")})`);
   const rows = arrayOf(new DynamicModel({ id: "" }));
-  app.db().newQuery(`SELECT id FROM cal_entries WHERE alarm IN ('PT15M', 'PT1H', 'P1D') AND date != '' AND (${ors.join(" OR ")}) ORDER BY id LIMIT 20000`)
+  const pinned = coll.fields.getByName("pin") ? " OR pin = 1" : "";
+  app.db().newQuery(`SELECT id FROM cal_entries WHERE (alarm IN ('PT15M', 'PT1H', 'P1D')${pinned}) AND date != '' AND (${ors.join(" OR ")}) ORDER BY id LIMIT 20000`)
     .bind(p).all(rows);
   return rows.map((r) => r.id);
 }
@@ -158,12 +163,23 @@ function scanAlarms(app, nowMs) {
   const ids = candidateIds(app, days);
   for (let i = 0; i < ids.length; i += 100) {
     for (const r of app.findRecordsByIds("cal_entries", ids.slice(i, i + 100))) {
-      const before = ALARM_MS[r.getString("alarm")];
-      if (!before) continue;
+      const before = ALARM_MS[r.getString("alarm")], pin = r.getBool("pin");
+      if (!before && !pin) continue;
+      // the reminder moments of one occurrence: [tag, ms] ("" = the entry's own alarm, keeps its old dedup key)
+      const ats = (date, from) => {
+        const start = hamburgMs(date, isHm(from) ? from : "09:00"), out = [];
+        if (before) out.push(["", start - before]);
+        if (pin) {
+          out.push([":pin18", hamburgMs(addDays(date, -1), "18:00")]);
+          if (isHm(from) && before !== 3600e3) out.push([":pin1h", start - 3600e3]);
+        }
+        return out;
+      };
+      const due = (date, from) => ats(date, from).filter(([, at]) => at > lo && at <= hi);
       // cheap look first (no JSON read): does the rule put a reminder into the window, or do changes name one of the days?
       const raw = { date: r.getString("date"), repeat: r.getString("repeat"), until: r.getString("until") }, from0 = r.getString("time_from");
       const chText = r.getString("changes") || "";
-      const ruleHit = days.some((d) => { if (!happens(raw, d)) return false; const at = hamburgMs(d, isHm(from0) ? from0 : "09:00") - before; return at > lo && at <= hi; });
+      const ruleHit = days.some((d) => happens(raw, d) && due(d, from0).length > 0);
       if (!ruleHit && !days.some((d) => chText.includes(`"${d}"`))) continue;
       const e = entryOf(r);
       // the window's days, and days whose occurrence was moved into the window (only those: never all changed days)
@@ -173,18 +189,22 @@ function scanAlarms(app, nowMs) {
         if (!happens(e, k)) continue;
         const o = occurrence(e, k);
         if (!o || !daySet.has(o.date)) continue;
-        const at = hamburgMs(o.date, isHm(o.from) ? o.from : "09:00") - before;
-        if (at <= lo || at > hi) continue;
+        const hits = due(o.date, o.from);
+        if (!hits.length) continue;
         const ppl = people[e.family] || (people[e.family] = calPeople(app, e.family));
         const kidsDe = names(o.kids.map((id) => ppl[id] && ppl[id].name), "de"), kidsEn = names(o.kids.map((id) => ppl[id] && ppl[id].name), "en");
         const whereDe = o.place ? ` · ${o.place}` : "", oe = { ...e, title: o.title };
         const texts = {
-          de: [entryTitle(oe, kidsDe, "de"), cap(dayText(o.date, "de", nowMs)) + (isHm(o.from) ? timeText(o.from, "de") : " (ganztägig)") + whereDe],
-          en: [entryTitle(oe, kidsEn, "en"), cap(dayText(o.date, "en", nowMs)) + (isHm(o.from) ? timeText(o.from, "en") : " (all day)") + whereDe],
+          de: [(pin ? "Wichtig: " : "") + entryTitle(oe, kidsDe, "de"), cap(dayText(o.date, "de", nowMs)) + (isHm(o.from) ? timeText(o.from, "de") : " (ganztägig)") + whereDe],
+          en: [(pin ? "Important: " : "") + entryTitle(oe, kidsEn, "en"), cap(dayText(o.date, "en", nowMs)) + (isHm(o.from) ? timeText(o.from, "en") : " (all day)") + whereDe],
         };
+        // who hears it: pinned: the people in `who` and the admins (nobody named: everyone with calendar access)
+        const hears = (p) => (pin ? p.active && (o.who.length ? o.who.includes(p.id) || p.admin : p.ok) : p.ok && (!o.who.length || o.who.includes(p.id)));
         for (const p of Object.values(ppl)) {
-          if (!p.ok || (o.who.length && !o.who.includes(p.id))) continue;
-          n += enqueue(app, { user: p.user, topic: "cal", texts, url: "./#wir=cal", key: `cal:${e.id}:${k}:${o.date}:${o.from}:${p.id}` });
+          if (!hears(p)) continue;
+          for (const [tag] of hits) {
+            n += enqueue(app, { user: p.user, topic: "cal", texts, url: p.ok ? "./#wir=cal" : "./#wir", key: `cal:${e.id}:${k}:${o.date}:${o.from}:${p.id}${tag}` });
+          }
         }
       }
     }

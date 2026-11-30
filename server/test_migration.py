@@ -1,7 +1,8 @@
-"""Down/up check of the newest migration (1764300000_djuu_health_seal) on a COPY of a pb_data folder.
+"""Down/up check of the newest migration (1764400000_djuu_pins_dentist) on a COPY of a pb_data folder.
 Run: python test_migration.py <pocketbase binary> <pb_data folder>   (the folder itself is never changed)
-With DJUU_DATA_KEY set: up encrypts the health fields (kid_care, members.checkups), down decrypts them again.
-Checks: down removes members.checkups_consent_by/_at (the people stay), up brings them back."""
+Checks: down removes cal_entries.pin and the contacts role "zahnarzt" (the entries stay), up brings both back.
+(The check of 1764300000_djuu_health_seal, encryption up and down, is in git history: commit 681529a.)"""
+import json
 import os
 import shutil
 import sqlite3
@@ -11,7 +12,7 @@ import tempfile
 
 PB, SRC = sys.argv[1], sys.argv[2]
 HERE = os.path.dirname(os.path.abspath(__file__))
-NAME = '1764300000_djuu_health_seal.js'
+NAME = '1764400000_djuu_pins_dentist.js'
 results = []
 
 
@@ -26,40 +27,31 @@ shutil.copytree(SRC, D)
 args = ['--dir=' + D, '--migrationsDir=' + os.path.join(HERE, 'pb_migrations'), '--hooksDir=' + os.path.join(HERE, 'pb_hooks')]
 
 
-def db():
-    return sqlite3.connect(os.path.join(D, 'data.db'))
-
-
 def state():
-    c = db()
+    c = sqlite3.connect(os.path.join(D, 'data.db'))
     try:
-        tables = {r[0] for r in c.execute("select name from sqlite_master where type='table'")}
-        cols = {r[1] for r in c.execute('pragma table_info(members)')}
+        cols = {r[1] for r in c.execute('pragma table_info(cal_entries)')}
         applied = {r[0] for r in c.execute('select file from _migrations')}
-        n_members = c.execute('select count(*) from members').fetchone()[0]
-        vals = [str(r[0]) for r in c.execute("select allergies from kid_care where allergies != ''")] if 'kid_care' in tables else []
-        sealed = sum(v.startswith('enc1:') for v in vals)
-        return 'checkups_consent_at' in cols, 'checkups_consent_by' in cols, NAME in applied, n_members, sealed, len(vals)
+        n = c.execute('select count(*) from cal_entries').fetchone()[0]
+        fields = json.loads(c.execute("select fields from _collections where name = 'contacts'").fetchone()[0])
+        roles = next((f.get('values') for f in fields if f.get('name') == 'role'), [])
+        rule = c.execute("select listRule from _collections where name = 'cal_entries'").fetchone()[0] or ''
+        return 'pin' in cols, 'zahnarzt' in roles, NAME in applied, n, 'pin = true' in rule
     finally:
         c.close()
 
 
 try:
-    key = len(os.environ.get('DJUU_DATA_KEY', '')) == 32
     r = subprocess.run([PB, 'migrate', 'up', *args], capture_output=True, text=True, timeout=120)
-    has_c, has_k, applied, n0, sealed, nv = state()
-    check('up: members.checkups_consent_by and _at exist', r.returncode == 0 and has_c and has_k and applied, (r.returncode, has_c, has_k, applied, r.stderr[-300:]))
-    if key: check(f'up: the emergency info is encrypted ({sealed} of {nv})', sealed == nv, (sealed, nv))
+    pin, zahn, applied, n0, rule = state()
+    check('up: cal_entries.pin, the role "zahnarzt", the rule for named helpers', r.returncode == 0 and pin and zahn and applied and rule, (r.returncode, pin, zahn, applied, rule, r.stderr[-300:]))
     r = subprocess.run([PB, 'migrate', 'down', '1', *args], input='y\n', capture_output=True, text=True, timeout=120)
-    has_c, has_k, applied, n1, sealed, nv = state()
-    check('down: the consent fields are gone, the migration is no longer applied', r.returncode == 0 and not has_c and not has_k and not applied,
-          (r.returncode, has_c, has_k, applied, (r.stdout + r.stderr)[-300:]))
-    check('down: the people stay', n1 == n0, (n0, n1))
-    if key: check(f'down: the emergency info is plain again ({nv} values)', sealed == 0, (sealed, nv))
+    pin, zahn, applied, n1, rule = state()
+    check('down: all three gone, the migration is no longer applied', r.returncode == 0 and not pin and not zahn and not applied and not rule, (r.returncode, pin, zahn, applied, rule, (r.stdout + r.stderr)[-300:]))
+    check('down: the calendar entries stay', n1 == n0, (n0, n1))
     r = subprocess.run([PB, 'migrate', 'up', *args], capture_output=True, text=True, timeout=120)
-    has_c, has_k, applied, n2, sealed, nv = state()
-    check('up again: the fields are back', r.returncode == 0 and has_c and has_k and applied and n2 == n0, (r.returncode, has_c, has_k, applied, r.stderr[-300:]))
-    if key: check('up again: encrypted again', sealed == nv, (sealed, nv))
+    pin, zahn, applied, n2, rule = state()
+    check('up again: back', r.returncode == 0 and pin and zahn and applied and rule and n2 == n0, (r.returncode, pin, zahn, applied, r.stderr[-300:]))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

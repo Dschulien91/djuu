@@ -1499,3 +1499,22 @@ a.tel svg.i { width: 15px; height: 15px; }
 .note.ucons .linkbtn { padding: 0 0 0 4px; min-height: 32px; font-size: inherit; }
 /* the "+N" circle is an avatar, not the generic ".more" button (no top margin, padding or border) */
 .av.more { display: grid; margin: 0; padding: 0; border: 0; border-radius: 50%; }
+
+/* v0.84: "Wichtig" cards in Wir, the switch in the calendar form, Vorsorge groups with the practice */
+.askcard.pincard { align-items: flex-start; padding: 6px 8px 8px 14px; border-left: 4px solid var(--brand); }
+.askcard.pincard .pmain { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.askcard.pincard .rmain { display: grid; gap: 2px; text-align: left; border: 0; background: none; color: inherit; padding: 8px 0 2px; min-height: 44px; font: inherit; }
+.askcard.pincard .rmain:disabled { opacity: 1; }
+.askcard.pincard .rmain small { display: inline-flex; align-items: center; gap: 4px; color: var(--brand); font-weight: 700; font-size: 12.5px; }
+.askcard.pincard .rmain small svg.i { width: 14px; height: 14px; }
+.askcard.pincard a.tel { font-size: 14px; min-height: 32px; display: inline-flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+.askcard.pincard .pnote { margin: 0 0 2px; font-size: 13.5px; color: var(--muted); }
+svg.i.pinflag { width: 14px; height: 14px; margin-right: 4px; color: var(--brand); vertical-align: -1px; }
+.card.calpinbox { margin: 0 0 14px; }
+.uvisits .ugroup { display: flex; align-items: center; gap: 6px; margin: 14px 0 6px; font-size: 14px; }
+.uvisits .ugroup svg.i { width: 18px; height: 18px; color: var(--brand); }
+.card.unext .uappt { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 6px 0 0; min-height: 36px; color: var(--brand); font-weight: 700; text-decoration: none; }
+.upraxis { display: flex; gap: 12px; align-items: flex-start; padding: 4px 2px 10px; }
+.upraxis .navtx { display: grid; gap: 2px; }
+.upraxis a.tel { font-size: 14px; min-height: 30px; display: inline-flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+.askcard.pincard { margin-bottom: 10px; }
