@@ -1493,3 +1493,9 @@ a.tel svg.i { width: 15px; height: 15px; }
 .urow:disabled { opacity: 1; }
 .ulist .uedit { padding: 4px 0 12px; }
 .radiocards.kinds { margin: 0 0 12px; gap: 8px; }
+
+/* v0.83: Vorsorge consent */
+.uedit .consent.ucons { margin: 4px 0 10px; font-size: 13.5px; }
+.note.ucons .linkbtn { padding: 0 0 0 4px; min-height: 32px; font-size: inherit; }
+/* the "+N" circle is an avatar, not the generic ".more" button (no top margin, padding or border) */
+.av.more { display: grid; margin: 0; padding: 0; border: 0; border-radius: 50%; }

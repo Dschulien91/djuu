@@ -13,6 +13,9 @@ services:
     restart: unless-stopped
     env_file:
       - ./push/push.env              # DJUU_PUSH_SECRET (sender route), DJUU_VAPID_PUBLIC (GET /api/djuu/push/key)
+      - ./data.env                   # DJUU_DATA_KEY: 32 characters, encrypts the children's health data (djuu_seal.js).
+                                     # Created once on the server (chmod 600), never in the repo or in pb_data backups.
+                                     # Keep a copy apart from the backups: without it that data cannot be read again.
     environment:
       GOMEMLIMIT: 200MiB             # the Go runtime collects garbage harder before it reaches the container's 256 MB
     volumes:

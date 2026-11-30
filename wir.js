@@ -156,7 +156,7 @@ function wirHub() {
   const fit = w => Math.max(3, Math.floor((w + 6) / 52) - (isAdmin() ? 1 : 0)), all = humans.length + pets.length;
   const slots = invited.length && all <= fit(width) ? fit(width - 12) : fit(width); // a shown invite is 12 px wider
   const over = all > slots, room = over ? slots - 1 : all, h = Math.min(humans.length, room), dg = room - h;
-  const more = over ? [`<button type="button" class="avbtn" data-wir="people" aria-label="${tl('Alle anzeigen')}"><span class="av more">+${all - room}</span></button>`] : [];
+  const more = over ? [`<button type="button" class="avbtn named" data-wir="people" aria-label="${tl('Alle anzeigen')}"><span class="av more">+${all - room}</span></button>`] : [];
   const shown = humans.slice(0, h).concat(dg ? [`<span class="avsep" aria-hidden="true"></span>`].concat(pets.slice(0, dg)) : [], more);
   const placeNames = store.places.filter(p => p.mine !== false).map(p => tl(p.name)).slice(0, 3).join(', ') + (store.places.length > 3 ? ' …' : '');
   const placesSub = !placeNames ? tl('Zuhause, Kita, Arbeit · für Entfernungen und Wege') : placeNames.length <= 26 ? `${placeNames} · ${tl('für Entfernungen und Wege')}` : placeNames;
@@ -599,7 +599,10 @@ async function handOver(id) {
 }
 
 // ---------- Emergency information per child (kid_care): admins write it with consent, everyone active in the Wir reads it ----------
-const CARE_CONSENT = () => tl('Ich willige ein, dass diese Gesundheitsangaben im Wir gespeichert und für die Personen sichtbar sind, denen der Admin die Notfall-Infos freigibt (zum Beispiel Babysitter).');
+// The consent texts (Art. 9 (2) a and Art. 7 GDPR): who gives it (a holder of parental responsibility, or with their
+// agreement), what is stored, who sees it, and how to take it back.
+const CARE_CONSENT = name => tl('Ich bin für {name} sorgeberechtigt oder trage dies mit Zustimmung der Sorgeberechtigten ein. Ich willige ein, dass diese Gesundheitsangaben im Wir verschlüsselt gespeichert und für die Personen sichtbar sind, denen der Admin die Notfall-Infos freigibt (zum Beispiel Babysitter). Widerrufen kann ich jederzeit mit „Löschen“.', { name });
+const U_CONSENT = name => tl('Ich bin für {name} sorgeberechtigt oder trage dies mit Zustimmung der Sorgeberechtigten ein. Ich willige ein, dass im Wir verschlüsselt gespeichert wird, welche U-Untersuchungen erledigt sind und wann. Das sehen nur Erwachsene der Familie, keine Helfer:innen. Widerrufen kann ich jederzeit hier; dann werden diese Angaben gelöscht.', { name });
 // who reads and writes it: admins always, everyone else by "Notfall-Infos" in their access (members.perm_care), while it runs
 function careSee() {
   const me = meAdult();
@@ -654,7 +657,7 @@ function careEditView() {
         ${D.contacts.length > 1 ? `<button type="button" class="round sm" data-carecdel="${i}" aria-label="${tl('Entfernen')}">${svg('close')}</button>` : ''}</div>`).join('')}
       ${D.contacts.length < 5 ? `<button type="button" class="linkbtn plus" data-carecadd="1">${svg('plus')}${tl('Weiterer Kontakt')}</button>` : ''}</div>
     ${area('careNotes', tl('Hinweise'), 'notes', 500, tl('z. B. Mittagsschlaf, Einschlafritual'))}
-    <label class="consent"><input type="checkbox" id="careOk"> <span>${CARE_CONSENT()} <a href="legal.html#datenschutz" target="_blank" rel="noopener">${tl('Datenschutz')}</a></span></label>
+    <label class="consent"><input type="checkbox" id="careOk"> <span>${esc(CARE_CONSENT(k.name || tl('Kind')))} <a href="legal.html#datenschutz" target="_blank" rel="noopener">${tl('Datenschutz')}</a></span></label>
     ${c ? `<p class="note">${by ? tl('Zuletzt gespeichert am {date} von {name}.', { date: at, name: by }) : tl('Zuletzt gespeichert am {date}.', { date: at })}</p>` : ''}
     <div class="stick"><button type="button" class="btn big primary" data-caresave="1"${W.busy ? ' disabled' : ''}>${tl('Speichern')}</button>${c ? `<button type="button" class="btn ghost" data-caredel="${esc(c.id)}">${tl('Löschen')}</button>` : ''}</div>`;
 }
@@ -738,18 +741,22 @@ const uDoneText = d => (d === true ? tl('erledigt') : tl('erledigt am {date}', {
 // the child's page: the next one with its window, the ones whose window has begun with "erledigt" or "nicht eingetragen"
 function uVisitsHtml(k) {
   if (k.remote || !k.id) return '';
-  const list = uList(k), next = uNext(k), edit = canEditFamily(), t = today0();
+  const list = uList(k), next = uNext(k), t = today0();
+  const edit = canEditFamily() && typeof auth !== 'undefined' && !!auth?.family && isPbId(k.id), ok = !!k.uConsentAt;
   const top = `<div class="sec uvisits"><h4>${tl('Vorsorge (U-Untersuchungen)')}<small>${tl('Sieht nur die Familie, nicht Helfer:innen')}</small></h4>`;
   const note = `<p class="note">${tl('Termine nach den Kinder-Richtlinien. Die genauen Zeiträume sagt euch die Kinderarztpraxis.')}</p></div>`;
   if (!list.some(x => x.w)) return `${top}<p class="muted text">${tl('Mit dem Geburtsmonat zeigt Djuu hier, wann welche U-Untersuchung ansteht.')}</p>${note}`;
   const begun = list.filter(x => x.w && x.w.from <= t);
   const state = x => (x.state === 'done' ? uDoneText(x.done) : x.state === 'now' ? tl('jetzt') : tl('nicht eingetragen'));
   const row = x => `<li><button type="button" class="prow urow ${x.state}" data-uopen="${esc(k.id)}|${x.key}"${edit ? '' : ' disabled'}><span class="ukey">${esc(x.key)}</span><span class="navtx"><b>${esc(uLabel(x.u))}</b><small>${esc(uRange(x.w))}</small><small class="ustate">${esc(state(x))}</small></span></button></li>
-    ${W.uOpen === `${k.id}|${x.key}` && edit ? `<li class="uedit"><label class="small" for="uDate">${tl('Wann?')} <small class="muted">${tl('freiwillig')}</small></label>
-      <div class="calwhen"><input id="uDate" type="date" max="${ymd(t)}" min="${ymd(x.w.from)}" value="${x.done && x.done !== true ? esc(x.done) : ''}"><button type="button" class="chip on" data-udone="${esc(k.id)}|${x.key}">${tl('Erledigt')}</button>
+    ${W.uOpen === `${k.id}|${x.key}` && edit ? `<li class="uedit">${ok ? '' : `<label class="consent ucons"><input type="checkbox" id="uOk"> <span>${esc(U_CONSENT(k.name || tl('Kind')))} <a href="legal.html#datenschutz" target="_blank" rel="noopener">${tl('Datenschutz')}</a></span></label>`}
+      <label class="small" for="uDate">${tl('Wann?')} <small class="muted">${tl('freiwillig')}</small></label>
+      <div class="calwhen"><input id="uDate" type="date" max="${ymd(t)}" min="${ymd(x.w.from)}" value="${x.done && x.done !== true ? esc(x.done) : ''}"><button type="button" class="chip on" data-udone="${esc(k.id)}|${x.key}"${W.busy ? ' disabled' : ''}>${tl('Erledigt')}</button>
       ${x.done ? `<button type="button" class="chip" data-uundo="${esc(k.id)}|${x.key}">${tl('Nicht erledigt')}</button>` : ''}</div></li>` : ''}`;
+  const by = k.uConsentBy && adultById(k.uConsentBy)?.name, at = k.uConsentAt ? new Date(String(k.uConsentAt).replace(' ', 'T')).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }) : '';
+  const consent = ok && canEditFamily() ? `<p class="note ucons">${esc(by ? tl('Einwilligung vom {date} ({name}).', { date: at, name: by }) : tl('Einwilligung vom {date}.', { date: at }))} <button type="button" class="linkbtn" data-urevoke="${esc(k.id)}">${tl('Widerrufen')}</button></p>` : '';
   return `${top}${next ? `<div class="card unext"><small>${next.state === 'now' ? tl('Jetzt dran') : tl('Als Nächstes')}</small><b>${esc(uText(next))}</b></div>` : ''}
-    ${begun.length ? `<ol class="card plist ulist">${begun.map(row).join('')}</ol>` : ''}${note}`;
+    ${begun.length ? `<ol class="card plist ulist">${begun.map(row).join('')}</ol>` : ''}${consent}${note}`;
 }
 // Wir reminders (app.js wirRemindCard): the next U of each child when its window opens, and again two weeks before it closes
 function uReminders(t) {
@@ -765,6 +772,31 @@ function uReminders(t) {
       html: key => remindHtml(key, tl('{u} für {name}: bis {date} beim Kinderarzt', { u: x.key, name: k.name || tl('Kind'), date: until }), uLabel(x.u), `data-wirperson="${esc(k.id)}"`) });
   }
   return out;
+}
+// the first "erledigt" of a child goes straight to the server together with the consent (the server notes its moment)
+async function consentCheckup(kidId, key, value) {
+  const k = kidById(kidId); if (!k || !canEditFamily() || !auth?.family || !isPbId(k.id)) return;
+  if (!$('#uOk')?.checked) return toast(tl('Bitte setz den Haken bei der Einwilligung. Ohne sie speichert Djuu die Angaben nicht.'));
+  const c = checkupsOf(k.checkups); c[key] = value;
+  W.busy = true; renderPanel();
+  try {
+    const rec = await api('PATCH', `/api/collections/members/records/${k.id}`, { checkups: c, checkups_consent_by: auth.member });
+    storeRec('members', rec); settle('members'); saveShadow(); saveLocal(); W.uOpen = null;
+    toast(tl('{u} ist eingetragen.', { u: key }));
+  } catch (e) { toast(accountError(e)); }
+  W.busy = false; renderPanel();
+}
+// taking the consent back deletes every entry of this child's Vorsorge on the server and on this phone
+async function revokeCheckups(kidId) {
+  const k = kidById(kidId); if (!k || !canEditFamily() || !auth?.family) return;
+  if (!confirm(tl('Einwilligung widerrufen? Djuu löscht dann alle eingetragenen U-Untersuchungen von {name}.', { name: k.name || tl('Kind') }))) return;
+  W.busy = true; renderPanel();
+  try {
+    const rec = await api('PATCH', `/api/collections/members/records/${k.id}`, { checkups_consent_by: '' });
+    storeRec('members', rec); settle('members'); saveShadow(); saveLocal(); W.uOpen = null;
+    toast(tl('Widerrufen. Die Angaben sind gelöscht.'));
+  } catch (e) { toast(accountError(e)); }
+  W.busy = false; renderPanel();
 }
 function setCheckup(kidId, key, value) {
   const k = kidById(kidId); if (!k || !canEditFamily()) return;
@@ -921,7 +953,12 @@ document.addEventListener('click', e => {
   const d = t.dataset;
   if (d.carerowx) { store.prompted = store.prompted || {}; (store.prompted.careRow = store.prompted.careRow || {})[d.carerowx] = Date.now(); save(); renderPanel(); }
   else if (d.uopen) { W.uOpen = W.uOpen === d.uopen ? null : d.uopen; renderPanel(); }
-  else if (d.udone) { const [kid, key] = d.udone.split('|'), v = $('#uDate')?.value || ''; setCheckup(kid, key, /^\d{4}-\d{2}-\d{2}$/.test(v) && v <= ymd(today0()) ? v : true); toast(tl('{u} ist eingetragen.', { u: key })); }
+  else if (d.udone) {
+    const [kid, key] = d.udone.split('|'), v = $('#uDate')?.value || '', val = /^\d{4}-\d{2}-\d{2}$/.test(v) && v <= ymd(today0()) ? v : true;
+    if (!kidById(kid)?.uConsentAt) consentCheckup(kid, key, val);
+    else { setCheckup(kid, key, val); toast(tl('{u} ist eingetragen.', { u: key })); }
+  }
+  else if (d.urevoke) revokeCheckups(d.urevoke);
   else if (d.uundo) { const [kid, key] = d.uundo.split('|'); setCheckup(kid, key, null); }
   else if (d.ctnew) { W.ct = { id: '', role: 'kita', name: '', kid: d.ctnew === '1' ? '' : d.ctnew }; go({ type: 'wir', page: 'contact' }); }
   else if (d.ctedit) { const c = (store.contacts || []).find(x => x.id === d.ctedit); if (c) { W.ct = { ...c }; go({ type: 'wir', page: 'contact' }); } }

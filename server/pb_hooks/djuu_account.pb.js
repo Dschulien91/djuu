@@ -30,12 +30,13 @@ routerAdd("GET", "/api/djuu/export", (e) => {
       const me = u.memberOf(e.app, e.auth.id);
       const PAGE = 200;
       // all records of a filter, page by page, written as a JSON list (keep: which records may go out)
+      const seal = require(`${__hooks}/djuu_seal.js`); // health data is stored encrypted: opened for the person's own export
       const list = (coll, filter, params, keep) => {
         let n = 0;
         for (let offset = 0; ; offset += PAGE) {
           let recs = [];
           try { recs = e.app.findRecordsByFilter(coll, filter, "created,id", PAGE, offset, params); } catch (x) { break; }
-          for (const r of recs) if (!keep || keep(r)) { out((n ? "," : "[") + J(r)); n++; }
+          for (const r of recs) if (!keep || keep(r)) { seal.open(r); out((n ? "," : "[") + J(r)); n++; }
           if (recs.length < PAGE) break;
         }
         return n;

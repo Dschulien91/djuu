@@ -4,13 +4,16 @@ followed lists with push messages (members.follow_lists, push_queue), wish lists
 children's sizes, push topic 'wish' and its reminder scan), linked calendars (cal_links: rules, hidden address, host
 allowlist, 5 per person, cleanup when someone leaves; the iCalendar reader djuu_ics.js through a test route), including permission attacks
 (helper, expired helper, other Wir, stranger).
-Also the family's important contacts (contacts) and the children's Vorsorge (members.checkups, never seen by helpers).
+Also the family's important contacts (contacts) and the children's Vorsorge (members.checkups, never seen by helpers, only
+with an explicit consent), and that health data is stored encrypted (djuu_seal.js).
 Run like test_api.py: python3 test_family_api.py http://<container-ip>:8090 <admin-email> <admin-password>
+With DJUU_DB=<path of data.db> (read only) it also looks into the database: the health fields must be encrypted there.
 Creates throwaway users and Wirs and deletes everything it created at the end (also when a check crashes)."""
 import datetime
 import json
 import os
 import secrets
+import sqlite3
 import sys
 import threading
 import time
@@ -19,6 +22,15 @@ import urllib.request
 
 BASE, ADMIN, PW = sys.argv[1], sys.argv[2], sys.argv[3]
 results, skipped = [], []
+DB = os.environ.get('DJUU_DB', '')
+
+
+def db_row(table, rid, cols):
+    """the raw values in the database (read only), or None without DJUU_DB"""
+    if not DB: return None
+    c = sqlite3.connect(f'file:{DB}?mode=ro', uri=True)
+    try: return c.execute(f'select {", ".join(cols)} from {table} where id = ?', (rid,)).fetchone()
+    finally: c.close()
 
 
 def call(method, path, token=None, body=None, raw=False, headers=None):
@@ -230,6 +242,18 @@ try:
     check('the child of an entry is fixed', s in REFUSED, (s, x))
     s, x = call('DELETE', f'/api/collections/kid_care/records/{CARE}', B)
     check('family member cannot delete it', s in REFUSED, (s, x))
+    s, x = call('PATCH', f'/api/collections/kid_care/records/{CARE}', A, {'notes': 'Mittagsschlaf 12 Uhr', 'consent_by': MA})
+    check('a change of one field keeps the others (stored encrypted, opened before the checks)', s == 200 and x.get('allergies') == 'Erdnüsse, Kiwi' and x.get('meds') == 'Notfallspray im Rucksack'
+          and (x.get('emergency_contacts') or [{}])[0].get('name') == 'Oma Inge' and x.get('notes') == 'Mittagsschlaf 12 Uhr', (s, x))
+    for f, n in (('allergies', 300), ('meds', 300), ('doctor', 200), ('notes', 500)):
+        s, x = call('PATCH', f'/api/collections/kid_care/records/{CARE}', A, {f: 'ä' * (n + 1), 'consent_by': MA})
+        check(f'emergency info: {f} at most {n} characters', s == 400, (s, x))
+    s, x = call('GET', f'/api/collections/kid_care/records/{CARE}', B)
+    check('… and nothing of it was saved', s == 200 and x.get('allergies') == 'Erdnüsse, Kiwi' and x.get('notes') == 'Mittagsschlaf 12 Uhr', (s, x))
+    row = db_row('kid_care', CARE, ['allergies', 'meds', 'doctor', 'notes', 'emergency_contacts'])
+    if row is None: skip('emergency info is encrypted in the database', 'DJUU_DB not set')
+    else: check('emergency info is encrypted in the database (no plain value in data.db)', all(str(v).lstrip('"').startswith('enc1:') for v in row)
+                and not any(w in ' '.join(map(str, row)) for w in ('Erdnüsse', 'Notfallspray', 'Weiß', 'Mittagsschlaf', 'Oma Inge')), row)
 
     # ---------------- single occurrences of repeating entries ----------------
     today = datetime.date.today()
@@ -718,10 +742,21 @@ try:
 
     # ---------------- Vorsorge (members.checkups, migration 1764200000) ----------------
     tomorrow2 = ymd(datetime.date.today() + datetime.timedelta(days=3))
-    s, x = call('PATCH', f'/api/collections/members/records/{KID}', A, {'checkups': {'U1': True, 'U2': '2021-05-12', 'X9': True, 'U3': tomorrow2, 'U4': '2021-02-31', 'U5': 'bald'}})
-    check('checkups: admin marks U1 and U2 done; unknown keys, future and impossible days are dropped', s == 200 and x.get('checkups') == {'U1': True, 'U2': '2021-05-12'}, (s, x))
+    s, x = call('PATCH', f'/api/collections/members/records/{KID}', A, {'checkups': {'U1': True}})
+    check('checkups: not without the explicit consent', s == 400 and code(x) == 'consent_needed', (s, x))
+    s, x = call('PATCH', f'/api/collections/members/records/{KID}', A, {'checkups': {'U1': True}, 'checkups_consent_by': MB})
+    check('checkups: the consent only in person (not in another adult\'s name)', s == 403, (s, x))
+    s, x = call('PATCH', f'/api/collections/members/records/{KID}', A, {'checkups': {'U1': True, 'U2': '2021-05-12', 'X9': True, 'U3': tomorrow2, 'U4': '2021-02-31', 'U5': 'bald'},
+                                                                       'checkups_consent_by': MA, 'checkups_consent_at': '2000-01-01 00:00:00.000Z'})
+    check('checkups: admin gives the consent and marks U1 and U2 done; unknown keys, future and impossible days are dropped', s == 200 and x.get('checkups') == {'U1': True, 'U2': '2021-05-12'} and x.get('checkups_consent_by') == MA, (s, x))
+    check('checkups: … the server notes the moment of consent itself', s == 200 and str(x.get('checkups_consent_at', '')).startswith(str(datetime.date.today().year)), x.get('checkups_consent_at') if isinstance(x, dict) else x)
     s, x = call('PATCH', f'/api/collections/members/records/{KID}', B, {'checkups': {'U1': True, 'U2': '2021-05-12', 'U3': '2021-06-20', 'U7a': True}})
-    check('checkups: a family adult writes them', s == 200 and x.get('checkups') == {'U1': True, 'U2': '2021-05-12', 'U3': '2021-06-20', 'U7a': True}, (s, x))
+    check('checkups: a family adult writes them (the consent is there)', s == 200 and x.get('checkups') == {'U1': True, 'U2': '2021-05-12', 'U3': '2021-06-20', 'U7a': True}, (s, x))
+    s, x = call('PATCH', f'/api/collections/members/records/{KID}', B, {'size': '98'})
+    check('checkups: a change of the child that leaves them out keeps them', s == 200 and (x.get('checkups') or {}).get('U3') == '2021-06-20' and x.get('checkups_consent_by') == MA, (s, x))
+    row = db_row('members', KID, ['checkups'])
+    if row is None: skip('checkups are encrypted in the database', 'DJUU_DB not set')
+    else: check('checkups are encrypted in the database', str(row[0]).startswith('"enc1:') and '2021-06-20' not in str(row[0]), row)
     s, x = call('GET', f'/api/collections/members/records/{KID}', B)
     check('checkups: the family reads them', s == 200 and (x.get('checkups') or {}).get('U3') == '2021-06-20', (s, x))
     l = items('/api/collections/members/records?perPage=100', H)
@@ -746,6 +781,12 @@ try:
     s, x = call('PATCH', f'/api/collections/members/records/{KID}', B, {'checkups': {}})
     check('checkups: emptied again', s == 200 and not x.get('checkups'), (s, x))
     call('PATCH', f'/api/collections/members/records/{KID}', B, {'checkups': {'U1': True, 'U3': '2021-06-20'}})
+    s, x = call('PATCH', f'/api/collections/members/records/{KID}', B, {'checkups_consent_by': ''})
+    check('checkups: taking the consent back deletes them', s == 200 and not x.get('checkups') and not x.get('checkups_consent_by') and not x.get('checkups_consent_at'), (s, x))
+    s, x = call('PATCH', f'/api/collections/members/records/{KID}', B, {'checkups': {'U1': True}})
+    check('checkups: … and without a new consent nothing is written', s == 400 and code(x) == 'consent_needed', (s, x))
+    s, x = call('PATCH', f'/api/collections/members/records/{KID}', B, {'checkups': {'U1': True, 'U3': '2021-06-20'}, 'checkups_consent_by': MB})
+    check('checkups: a family adult gives the consent in their own name', s == 200 and x.get('checkups_consent_by') == MB and (x.get('checkups') or {}).get('U3') == '2021-06-20', (s, x))
 
     # export: contacts go out like the other collections; helpers get contacts but never the checkups
     def raw_get(path, token=None):

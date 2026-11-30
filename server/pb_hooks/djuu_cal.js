@@ -213,14 +213,19 @@ function cleanRecordChanges(rec) {
   rec.set("changes", ch);
   return true;
 }
-// emergency information: contacts as a short list of { name, phone, rel }; the moment of consent is the server's
+// emergency information: contacts as a short list of { name, phone, rel }; the moment of consent is the server's.
+// The lengths are checked here on the plain values (the fields themselves hold the longer encrypted form, djuu_seal.js);
+// false when a value is too long.
+const CARE_MAX = { allergies: 300, meds: 300, doctor: 200, notes: 500 };
 function cleanCare(rec) {
+  for (const f of Object.keys(CARE_MAX)) if (rec.getString(f).length > CARE_MAX[f]) return false;
   const s = (v, n) => String(v == null ? "" : v).replace(/[\u0000-\u001f]/g, " ").trim().slice(0, n);
   const list = json(rec.getString("emergency_contacts"), []);
   rec.set("emergency_contacts", (Array.isArray(list) ? list : []).filter((c) => c && typeof c === "object")
     .map((c) => ({ name: s(c.name, 60), phone: s(c.phone, 30).replace(/[^0-9+()/ .-]/g, ""), rel: s(c.rel, 40) }))
     .filter((c) => c.name || c.phone).slice(0, 5));
   rec.set("consent_at", new DateTime());
+  return true;
 }
 // a push message for new list entries: "Anna: Milch, Brot und 2 weitere" / "Anna: Milk, bread and 2 more"
 function listBody(name, items, en) {

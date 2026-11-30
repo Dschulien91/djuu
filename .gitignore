@@ -8,3 +8,6 @@ data/refresh.log
 server/pb_data/
 server/bin/
 data/research/
+server/data.env
+server/push/push.env
+server/push/*.pem

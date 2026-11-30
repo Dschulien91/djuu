@@ -1,6 +1,7 @@
-"""Down/up check of the newest migration (1764200000_djuu_contacts_checkups) on a COPY of a pb_data folder.
+"""Down/up check of the newest migration (1764300000_djuu_health_seal) on a COPY of a pb_data folder.
 Run: python test_migration.py <pocketbase binary> <pb_data folder>   (the folder itself is never changed)
-Checks: down removes the contacts table and members.checkups (records of other collections stay), up brings both back."""
+With DJUU_DATA_KEY set: up encrypts the health fields (kid_care, members.checkups), down decrypts them again.
+Checks: down removes members.checkups_consent_by/_at (the people stay), up brings them back."""
 import os
 import shutil
 import sqlite3
@@ -10,7 +11,7 @@ import tempfile
 
 PB, SRC = sys.argv[1], sys.argv[2]
 HERE = os.path.dirname(os.path.abspath(__file__))
-NAME = '1764200000_djuu_contacts_checkups.js'
+NAME = '1764300000_djuu_health_seal.js'
 results = []
 
 
@@ -36,23 +37,29 @@ def state():
         cols = {r[1] for r in c.execute('pragma table_info(members)')}
         applied = {r[0] for r in c.execute('select file from _migrations')}
         n_members = c.execute('select count(*) from members').fetchone()[0]
-        return 'contacts' in tables, 'checkups' in cols, NAME in applied, n_members
+        vals = [str(r[0]) for r in c.execute("select allergies from kid_care where allergies != ''")] if 'kid_care' in tables else []
+        sealed = sum(v.startswith('enc1:') for v in vals)
+        return 'checkups_consent_at' in cols, 'checkups_consent_by' in cols, NAME in applied, n_members, sealed, len(vals)
     finally:
         c.close()
 
 
 try:
+    key = len(os.environ.get('DJUU_DATA_KEY', '')) == 32
     r = subprocess.run([PB, 'migrate', 'up', *args], capture_output=True, text=True, timeout=120)
-    has_c, has_k, applied, n0 = state()
-    check('up: contacts table and members.checkups exist', r.returncode == 0 and has_c and has_k and applied, (r.returncode, has_c, has_k, applied, r.stderr[-300:]))
+    has_c, has_k, applied, n0, sealed, nv = state()
+    check('up: members.checkups_consent_by and _at exist', r.returncode == 0 and has_c and has_k and applied, (r.returncode, has_c, has_k, applied, r.stderr[-300:]))
+    if key: check(f'up: the emergency info is encrypted ({sealed} of {nv})', sealed == nv, (sealed, nv))
     r = subprocess.run([PB, 'migrate', 'down', '1', *args], input='y\n', capture_output=True, text=True, timeout=120)
-    has_c, has_k, applied, n1 = state()
-    check('down: contacts table and members.checkups are gone, the migration is no longer applied', r.returncode == 0 and not has_c and not has_k and not applied,
+    has_c, has_k, applied, n1, sealed, nv = state()
+    check('down: the consent fields are gone, the migration is no longer applied', r.returncode == 0 and not has_c and not has_k and not applied,
           (r.returncode, has_c, has_k, applied, (r.stdout + r.stderr)[-300:]))
     check('down: the people stay', n1 == n0, (n0, n1))
+    if key: check(f'down: the emergency info is plain again ({nv} values)', sealed == 0, (sealed, nv))
     r = subprocess.run([PB, 'migrate', 'up', *args], capture_output=True, text=True, timeout=120)
-    has_c, has_k, applied, n2 = state()
-    check('up again: both are back', r.returncode == 0 and has_c and has_k and applied and n2 == n0, (r.returncode, has_c, has_k, applied, r.stderr[-300:]))
+    has_c, has_k, applied, n2, sealed, nv = state()
+    check('up again: the fields are back', r.returncode == 0 and has_c and has_k and applied and n2 == n0, (r.returncode, has_c, has_k, applied, r.stderr[-300:]))
+    if key: check('up again: encrypted again', sealed == nv, (sealed, nv))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

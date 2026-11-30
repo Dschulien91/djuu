@@ -13,16 +13,50 @@ onRecordCreateRequest((e) => {
 }, "lists");
 
 // Emergency information: the moment of consent is the server's (each save needs the consent box again, the rules ask
-// for consent_by = the admin saving); emergency contacts are a short list of { name, phone, rel }.
+// for consent_by = the person saving); emergency contacts are a short list of { name, phone, rel }. The values are
+// stored encrypted (djuu_seal.js): opened first, so an update that leaves a field out keeps it.
 // (Handlers run on their own: shared code is in djuu_cal.js, loaded with require().)
-onRecordCreateRequest((e) => { require(`${__hooks}/djuu_cal.js`).cleanCare(e.record); return e.next(); }, "kid_care");
-onRecordUpdateRequest((e) => { require(`${__hooks}/djuu_cal.js`).cleanCare(e.record); return e.next(); }, "kid_care");
+const careCheck = (e) => {
+  require(`${__hooks}/djuu_seal.js`).open(e.record);
+  if (!require(`${__hooks}/djuu_cal.js`).cleanCare(e.record)) {
+    return e.json(400, { status: 400, code: "too_long", message: "Das ist zu lang.", data: {} });
+  }
+  return e.next();
+};
+onRecordCreateRequest(careCheck, "kid_care");
+onRecordUpdateRequest(careCheck, "kid_care");
 
-// Vorsorge (members.checkups): only on children, cleaned (djuu_utils.js cleanCheckups). Health data: helpers never read
-// children's records (members rules), so they never see it.
+// Vorsorge (members.checkups): only on children, cleaned (djuu_utils.js cleanCheckups), stored encrypted (djuu_seal.js).
+// Health data (Art. 9 GDPR): written only after an explicit consent for this child, given in person by an adult of the
+// family group (checkups_consent_by = me; the server notes checkups_consent_at). Taking the consent back
+// (checkups_consent_by = "") deletes the Vorsorge with it. Helpers never read children's records (members rules).
 const checkupsCheck = (e) => {
-  if (!require(`${__hooks}/djuu_utils.js`).cleanCheckups(e.record)) {
-    return e.json(400, { status: 400, code: "not_allowed", message: "Vorsorge gibt es nur bei Kindern.", data: {} });
+  const u = require(`${__hooks}/djuu_utils.js`);
+  require(`${__hooks}/djuu_seal.js`).open(e.record);
+  const r = e.record, orig = r.isNew() ? null : r.original();
+  const bad = (status, code, message) => e.json(status, { status, code, message, data: {} });
+  let body = {};
+  try { body = e.requestInfo().body || {}; } catch (x) { body = {}; }
+  // the moment of consent is the server's, never the app's
+  r.set("checkups_consent_at", orig ? orig.getString("checkups_consent_at") : "");
+  if (Object.prototype.hasOwnProperty.call(body, "checkups_consent_by")) {
+    const by = r.getString("checkups_consent_by");
+    if (!by) {
+      r.set("checkups", null);
+      r.set("checkups_consent_at", "");
+    } else {
+      const su = !!e.auth && e.auth.collection().name === "_superusers";
+      const me = !su && e.auth ? u.memberOf(e.app, e.auth.id) : null;
+      const ok = me && me.id === by && r.getString("kind") === "kid" && me.getString("family") === r.getString("family") && !u.expired(me)
+        && (me.getBool("is_admin") || me.getString("grp") === "family");
+      if (!ok) return bad(403, "not_allowed", "Die Einwilligung gibt nur ein Elternteil selbst.");
+      r.set("checkups_consent_at", new DateTime());
+    }
+  } else if (orig) r.set("checkups_consent_by", orig.getString("checkups_consent_by"));
+  if (!u.cleanCheckups(r)) return bad(400, "not_allowed", "Vorsorge gibt es nur bei Kindern.");
+  const has = r.getString("checkups");
+  if (has && has !== "null" && !r.getString("checkups_consent_at")) {
+    return bad(400, "consent_needed", "Für die Vorsorge braucht es zuerst die Einwilligung.");
   }
   return e.next();
 };
