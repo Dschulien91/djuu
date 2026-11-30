@@ -151,8 +151,19 @@ function ageRange(ym, day) {
 
 // Vorsorge (members.checkups, migration 1764200000): { "U7": "YYYY-MM-DD" | true }, only on children. Unknown keys, days that
 // do not exist or lie in the future are dropped. Returns false when a non-child should get them (the request is refused).
-// U1–U9 at the paediatrician (Kinder-Richtlinie), Z1–Z6 at the dentist (FU-Richtlinie, since 1 Jan 2026)
-const CHECKUPS = ["U1", "U2", "U3", "U4", "U5", "U6", "U7", "U7a", "U8", "U9", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6"];
+// U1–U9 at the paediatrician (Kinder-Richtlinie), J1 (Jugendgesundheitsuntersuchungs-Richtlinie), Z1–Z6 at the dentist
+// (FU-Richtlinie, since 1 Jan 2026)
+const CHECKUPS = ["U1", "U2", "U3", "U4", "U5", "U6", "U7", "U7a", "U8", "U9", "J1", "Z1", "Z2", "Z3", "Z4", "Z5", "Z6"];
+
+// Reminders of a calendar entry (cal_entries.alarm, up to 3, like Google Calendar): minutes before the start. Entries
+// without a time count from 09:00 of their day ("am Tag um 9 Uhr", "1 Tag vorher um 9 Uhr" …).
+const ALARMS = { PT0M: 0, PT5M: 5, PT10M: 10, PT15M: 15, PT30M: 30, PT1H: 60, PT2H: 120, P1D: 1440, P2D: 2880, P1W: 10080 };
+function alarmsOf(r) {
+  let v = [];
+  try { v = r.getStringSlice("alarm"); } catch (e) { v = []; }
+  if (!v || !v.length) { const s = r.getString("alarm"); v = s && s[0] !== "[" ? [s] : []; }
+  return [...new Set(v.map(String))].filter((c) => Object.prototype.hasOwnProperty.call(ALARMS, c)).slice(0, 3);
+}
 function cleanCheckups(record) {
   let v = null;
   try { v = JSON.parse(record.getString("checkups") || "null"); } catch (e) { v = null; }
@@ -166,5 +177,5 @@ function cleanCheckups(record) {
   return true;
 }
 
-module.exports = { fail, handle, inTx, memberOf, ics, parseJson, PERMS, FULL, HELPER, cleanPerms, permsOf, makeAccount, linkUser, canSee, expired, leaveWir, founderOf, passFounder, retireFamilyCalendar, endOfDay, ageRange, cleanCheckups };
+module.exports = { fail, handle, inTx, memberOf, ics, parseJson, PERMS, FULL, HELPER, cleanPerms, permsOf, makeAccount, linkUser, canSee, expired, leaveWir, founderOf, passFounder, retireFamilyCalendar, endOfDay, ageRange, cleanCheckups, ALARMS, alarmsOf };
 

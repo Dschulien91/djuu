@@ -1500,16 +1500,7 @@ a.tel svg.i { width: 15px; height: 15px; }
 /* the "+N" circle is an avatar, not the generic ".more" button (no top margin, padding or border) */
 .av.more { display: grid; margin: 0; padding: 0; border: 0; border-radius: 50%; }
 
-/* v0.84: "Wichtig" cards in Wir, the switch in the calendar form, Vorsorge groups with the practice */
-.askcard.pincard { align-items: flex-start; padding: 6px 8px 8px 14px; border-left: 4px solid var(--brand); }
-.askcard.pincard .pmain { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.askcard.pincard .rmain { display: grid; gap: 2px; text-align: left; border: 0; background: none; color: inherit; padding: 8px 0 2px; min-height: 44px; font: inherit; }
-.askcard.pincard .rmain:disabled { opacity: 1; }
-.askcard.pincard .rmain small { display: inline-flex; align-items: center; gap: 4px; color: var(--brand); font-weight: 700; font-size: 12.5px; }
-.askcard.pincard .rmain small svg.i { width: 14px; height: 14px; }
-.askcard.pincard a.tel { font-size: 14px; min-height: 32px; display: inline-flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
-.askcard.pincard .pnote { margin: 0 0 2px; font-size: 13.5px; color: var(--muted); }
-svg.i.pinflag { width: 14px; height: 14px; margin-right: 4px; color: var(--brand); vertical-align: -1px; }
+/* v0.85: "Nicht vergessen" in Wir (one card, the date on the left), the tack in the calendar, Vorsorge groups with the practice */
 .card.calpinbox { margin: 0 0 14px; }
 .uvisits .ugroup { display: flex; align-items: center; gap: 6px; margin: 14px 0 6px; font-size: 14px; }
 .uvisits .ugroup svg.i { width: 18px; height: 18px; color: var(--brand); }
@@ -1517,4 +1508,27 @@ svg.i.pinflag { width: 14px; height: 14px; margin-right: 4px; color: var(--brand
 .upraxis { display: flex; gap: 12px; align-items: flex-start; padding: 4px 2px 10px; }
 .upraxis .navtx { display: grid; gap: 2px; }
 .upraxis a.tel { font-size: 14px; min-height: 30px; display: inline-flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
-.askcard.pincard { margin-bottom: 10px; }
+
+.card.nvcard { padding: 12px 14px 6px; }
+.nvhead { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; }
+.nvhead h4 { margin: 0; font: 600 17px var(--font-display); }
+.nvic { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: var(--surface-2); color: var(--brand); }
+.nvic svg.i { width: 18px; height: 18px; }
+.nvlist { list-style: none; margin: 0; padding: 0; }
+.nvrow { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 0 6px; padding: 8px 0; }
+.nvrow + .nvrow { border-top: 1px solid var(--line); }
+.nvmain { display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 0; text-align: left; color: inherit; font: inherit; min-height: 48px; min-width: 0; }
+.nvmain:disabled { opacity: 1; cursor: default; }
+.nvdate { flex: none; width: 48px; display: grid; justify-items: center; background: var(--surface-2); border-radius: 12px; padding: 4px 0 5px; color: var(--brand); line-height: 1.1; }
+.nvdate small { font-size: 11px; font-weight: 700; }
+.nvdate b { font: 600 19px var(--font-display); }
+.nvdate i { font-style: normal; font-size: 11px; color: var(--muted); }
+.nvmore { grid-column: 1 / -1; display: grid; gap: 2px; padding: 2px 0 0 60px; }
+.nvmore a.tel { font-size: 14px; min-height: 30px; display: inline-flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
+.nvmore .nvnote { font-size: 13.5px; color: var(--muted); }
+.calacts .calmap, .field .calmap { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; padding: 0; color: var(--brand); font-weight: 600; font-size: 13.5px; text-decoration: none; }
+.calacts .calmap svg.i, .field .calmap svg.i { width: 15px; height: 15px; }
+.card.unext .ulate { color: var(--brand); font-weight: 700; font-size: 13.5px; }
+.uvisits .unote { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; color: var(--muted); }
+.uvisits .unote p { margin: 0 0 6px; }
+.uvisits .unote p:last-child { margin: 0; color: var(--ink); }

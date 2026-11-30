@@ -708,7 +708,7 @@ function careRowHtml() {
 const Z_VISITS = [['Z1', 'm', 6, 9], ['Z2', 'm', 10, 20], ['Z3', 'm', 21, 33], ['Z4', 'm', 34, 48], ['Z5', 'm', 49, 60], ['Z6', 'm', 61, 72]];
 // the two groups: which visits, the practice (Wichtige Kontakte, role), how an appointment is called
 const V_GROUPS = () => [
-  { id: 'u', list: U_VISITS, role: 'arzt', icon: 'cross', title: tl('Kinderarzt (U1–U9)'), doc: tl('Kinderarzt'), add: tl('Kinderarztpraxis eintragen') },
+  { id: 'u', list: U_VISITS, role: 'arzt', icon: 'cross', title: tl('Kinderarzt (U1–U9, J1)'), doc: tl('Kinderarzt'), add: tl('Kinderarztpraxis eintragen') },
   { id: 'z', list: Z_VISITS, role: 'zahnarzt', icon: 'tooth', title: tl('Zahnarzt (Z1–Z6)'), doc: tl('Zahnarzt'), add: tl('Zahnarztpraxis eintragen') },
 ];
 const vGroupOf = key => V_GROUPS().find(g => g.list.some(u => u[0] === key)) || V_GROUPS()[0];
@@ -734,10 +734,13 @@ function uAppt(kidId, key) {
     place: String(pr?.address || pr?.name || '').slice(0, 80), note: pr ? [pr.name, pr.phone].filter(Boolean).join(', ').slice(0, 200) : '' });
   CAL.series = null; go({ type: 'wir', page: 'calentry' });
 }
-const U_VISITS = [['U1', 'b', 1, 1], ['U2', 'd', 3, 10], ['U3', 'w', 4, 5], ['U4', 'm', 3, 4], ['U5', 'm', 6, 7], ['U6', 'm', 10, 12], ['U7', 'm', 21, 24], ['U7a', 'm', 34, 36], ['U8', 'm', 46, 48], ['U9', 'm', 60, 64]];
+// the 5th value: the end of the Toleranzgrenze (Kinder-Richtlinie § 2): until then the U can still be done
+const U_VISITS = [['U1', 'b', 1, 1], ['U2', 'd', 3, 10, 14], ['U3', 'w', 4, 5, 8], ['U4', 'm', 3, 4, 4.5], ['U5', 'm', 6, 7, 8], ['U6', 'm', 10, 12, 14], ['U7', 'm', 21, 24, 27], ['U7a', 'm', 34, 36, 38], ['U8', 'm', 46, 48, 50], ['U9', 'm', 60, 64, 66],
+  ['J1', 'a', 13, 14]]; // J1: between the 13th and the 14th birthday (Jugendgesundheitsuntersuchungs-Richtlinie, new version in force since 25 Nov 2026)
 const addMonthsDay = (d, n) => { const y = d.getFullYear(), m = d.getMonth() + n; return new Date(y, m, Math.min(d.getDate(), new Date(y, m + 1, 0).getDate())); };
 function uSpan(B, [, unit, a, b]) {
   if (unit === 'b') return [B, B];
+  if (unit === 'a') return [addMonthsDay(B, 12 * a), addDays(addMonthsDay(B, 12 * b), -1)];
   if (unit === 'd') return [addDays(B, a - 1), addDays(B, b - 1)];
   if (unit === 'w') return [addDays(B, 7 * (a - 1)), addDays(B, 7 * b - 1)];
   return [addMonthsDay(B, a - 1), addDays(addMonthsDay(B, b), -1)]; // "n. Lebensmonat" starts at n-1 months of age
@@ -751,7 +754,18 @@ function uWindow(k, u) {
   const [from] = uSpan(new Date(y, m - 1, 1), u), [, to] = uSpan(new Date(y, m, 0), u);
   return { from: new Date(from.getFullYear(), from.getMonth(), 1), to: new Date(to.getFullYear(), to.getMonth() + 1, 0), exact: false };
 }
-const uLabel = ([, unit, a, b]) => unit === 'b' ? tl('bei der Geburt') : unit === 'd' ? tl('{a}. bis {b}. Lebenstag', { a, b }) : unit === 'w' ? tl('{a}. bis {b}. Lebenswoche', { a, b }) : tl('{a}. bis {b}. Lebensmonat', { a, b });
+// the last day of the Toleranzgrenze (null: none)
+function uTolEnd(k, [, unit, , , tol]) {
+  if (!tol) return null;
+  const [y, m] = String(k.ym || '').split('-').map(Number), d = +k.d || new Date(y, m, 0).getDate();
+  if (!y || !m) return null;
+  const B = new Date(y, m - 1, d);
+  if (unit === 'd') return addDays(B, tol - 1);
+  if (unit === 'w') return addDays(B, 7 * tol - 1);
+  const full = Math.floor(tol), half = tol - full;
+  return addDays(addMonthsDay(B, full), half ? 14 : -1);
+}
+const uLabel = ([, unit, a, b]) => unit === 'a' ? tl('zwischen {a}. und {b}. Geburtstag', { a, b }) : unit === 'b' ? tl('bei der Geburt') : unit === 'd' ? tl('{a}. bis {b}. Lebenstag', { a, b }) : unit === 'w' ? tl('{a}. bis {b}. Lebenswoche', { a, b }) : tl('{a}. bis {b}. Lebensmonat', { a, b });
 function uRange(w) {
   const o = w.exact ? { day: 'numeric', month: 'long' } : { month: 'long' }, oy = { ...o, year: 'numeric' }, sameY = w.from.getFullYear() === w.to.getFullYear();
   const to = w.to.toLocaleDateString(LOCALE, oy);
@@ -762,11 +776,12 @@ function uRange(w) {
 function uList(k, visits = U_VISITS) {
   const t = today0(), done = (typeof checkupsOf === 'function' ? checkupsOf(k.checkups) : k.checkups) || {};
   return visits.map(u => {
-    const w = uWindow(k, u), d = done[u[0]] || null;
-    return { key: u[0], u, w, done: d, state: !w ? '' : d ? 'done' : w.to < t ? 'missed' : w.from <= t ? 'now' : 'later' };
+    const w = uWindow(k, u), d = done[u[0]] || null, tol = w && uTolEnd(k, u);
+    return { key: u[0], u, w, tol, done: d, state: !w ? '' : d ? 'done' : w.to < t ? (tol && tol >= t ? 'late' : 'missed') : w.from <= t ? 'now' : 'later' };
   });
 }
-const uNext = (k, visits = U_VISITS) => uList(k, visits).find(x => x.w && (x.state === 'now' || x.state === 'later'));
+const uNext = (k, visits = U_VISITS) => uList(k, visits).find(x => x.w && (x.state === 'late' || x.state === 'now' || x.state === 'later'));
+const uTolText = x => tl('noch möglich bis {date}', { date: x.tol.toLocaleDateString(LOCALE, { day: 'numeric', month: 'long' }) });
 const uText = x => tl('{u}: {when}, also {range}', { u: x.key, when: uLabel(x.u), range: uRange(x.w) });
 const uDoneText = d => (d === true ? tl('erledigt') : tl('erledigt am {date}', { date: new Date(d + 'T12:00').toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }) }));
 // the child's page: the next one with its window, the ones whose window has begun with "erledigt" or "nicht eingetragen"
@@ -775,9 +790,13 @@ function uVisitsHtml(k) {
   const t = today0();
   const edit = canEditFamily() && typeof auth !== 'undefined' && !!auth?.family && isPbId(k.id), ok = !!k.uConsentAt;
   const top = `<div class="sec uvisits"><h4>${tl('Vorsorge')}<small>${tl('Sieht nur die Familie, nicht Helfer:innen')}</small></h4>`;
-  const note = `<p class="note">${tl('Zeiträume nach den Richtlinien des G-BA (Kinder-Richtlinie, zahnärztliche Früherkennung). Die genauen Termine sagt euch die Praxis.')}</p></div>`;
+  // what this is and what it is not; in Hamburg the written invitation to the U6 and U7 (Zentrale Stelle)
+  const hh = (store.profile.state || 'DE-HH') === 'DE-HH';
+  const note = `<div class="unote"><p>${tl('Djuu zeigt die gesetzlichen Früherkennungsuntersuchungen nach den Richtlinien des G-BA (Stand November 2026). Das sind nicht alle: Dazu kommen zum Beispiel die Impfungen nach der STIKO, und manche Krankenkassen zahlen weitere Untersuchungen. Die U10 mit 9 und 10 Jahren ist beschlossen, gilt aber noch nicht.')}</p>
+    ${hh ? `<p>${tl('In Hamburg lädt die Zentrale Stelle schriftlich zur U6 und zur U7 ein.')}</p>` : ''}
+    <p><b>${tl('Was für euer Kind richtig ist, sagt euch eure Kinderarzt- und Zahnarztpraxis. Djuu ersetzt keine ärztliche Beratung.')}</b></p></div></div>`;
   if (!uList(k).some(x => x.w)) return `${top}<p class="muted text">${tl('Mit dem Geburtsmonat zeigt Djuu hier, wann welche Untersuchung beim Kinderarzt und beim Zahnarzt ansteht.')}</p>${note}`;
-  const state = x => (x.state === 'done' ? uDoneText(x.done) : x.state === 'now' ? tl('jetzt') : tl('nicht eingetragen'));
+  const state = x => (x.state === 'done' ? uDoneText(x.done) : x.state === 'now' ? tl('jetzt') : x.state === 'late' ? uTolText(x) : tl('nicht eingetragen'));
   const row = x => `<li><button type="button" class="prow urow ${x.state}" data-uopen="${esc(k.id)}|${x.key}"${edit ? '' : ' disabled'}><span class="ukey">${esc(x.key)}</span><span class="navtx"><b>${esc(uLabel(x.u))}</b><small>${esc(uRange(x.w))}</small><small class="ustate">${esc(state(x))}</small></span></button></li>
     ${W.uOpen === `${k.id}|${x.key}` && edit ? `<li class="uedit">${ok ? '' : `<label class="consent ucons"><input type="checkbox" id="uOk"> <span>${esc(U_CONSENT(k.name || tl('Kind')))} <a href="legal.html#datenschutz" target="_blank" rel="noopener">${tl('Datenschutz')}</a></span></label>`}
       <label class="small" for="uDate">${tl('Wann?')} <small class="muted">${tl('freiwillig')}</small></label>
@@ -794,7 +813,7 @@ function uVisitsHtml(k) {
       : canCal ? `<button type="button" class="linkbtn plus uappt" data-uappt="${esc(k.id)}|${next.key}">${svg('plus')}${tl('Termin eintragen')}</button>` : '';
     const after = g.id === 'z' && !next && list.every(x => x.w && x.w.to < t) ? `<p class="muted text">${tl('Ab 6 Jahren: zweimal im Jahr zur Kontrolle beim Zahnarzt (Individualprophylaxe).')}</p>` : '';
     return `<h5 class="ugroup">${svg(g.icon)}${esc(g.title)}</h5>
-      ${next ? `<div class="card unext"><small>${next.state === 'now' ? tl('Jetzt dran') : tl('Als Nächstes')}</small><b>${esc(uText(next))}</b>${act}</div>` : after}
+      ${next ? `<div class="card unext"><small>${next.state === 'now' || next.state === 'late' ? tl('Jetzt dran') : tl('Als Nächstes')}</small><b>${esc(uText(next))}</b>${next.state === 'late' ? `<span class="ulate">${esc(uTolText(next))}</span>` : ''}${act}</div>` : after}
       ${pr ? practiceHtml(pr, g.icon) : contactsEdit() ? `<button type="button" class="linkbtn plus" data-ctpraxis="${esc(k.id)}|${g.role}">${svg('plus')}${esc(g.add)}</button>` : ''}
       ${begun.length ? `<ol class="card plist ulist">${begun.map(row).join('')}</ol>` : ''}`;
   };
@@ -807,9 +826,9 @@ function uReminders(t) {
   for (const k of store.profile.kids || []) {
     if (k.remote || !k.id) continue;
     for (const g of V_GROUPS()) {
-      const x = uNext(k, g.list); if (!x || x.state !== 'now' || apptOf(k, x.key)) continue;
-      const { from, to } = x.w, closeFrom = addDays(to, -13);
-      const phase = t >= closeFrom ? 'close' : t <= addDays(from, 13) ? 'open' : '';
+      const x = uNext(k, g.list); if (!x || (x.state !== 'now' && x.state !== 'late') || apptOf(k, x.key)) continue;
+      const { from } = x.w, to = x.state === 'late' ? x.tol : x.w.to, closeFrom = addDays(to, -13);
+      const phase = x.state === 'late' ? (t >= closeFrom ? 'late' : '') : t >= closeFrom ? 'close' : t <= addDays(from, 13) ? 'open' : '';
       if (!phase) continue;
       const until = to.toLocaleDateString(LOCALE, x.w.exact ? { day: 'numeric', month: 'long' } : { month: 'long' });
       const pr = practiceOf(k, g.role), title = g.id === 'z' ? tl('{u} für {name}: bis {date} beim Zahnarzt', { u: x.key, name: k.name || tl('Kind'), date: until }) : tl('{u} für {name}: bis {date} beim Kinderarzt', { u: x.key, name: k.name || tl('Kind'), date: until });
@@ -1020,7 +1039,7 @@ document.addEventListener('click', e => {
 });
 
 // ---------- Ich & Einstellungen › Mitteilungen aufs Handy: push messages on this phone, per topic, all off until switched on ----------
-const PUSH_TOPICS = () => [['cal', tl('Kalender-Erinnerungen'), tl('Zu Einträgen mit Erinnerung oder „Wichtig“, die dich betreffen')],
+const PUSH_TOPICS = () => [['cal', tl('Kalender-Erinnerungen'), tl('Zu Einträgen mit Erinnerung, die dich betreffen')],
   ['pickup', tl('Abholen und Bringen'), tl('Wenn jemand übernimmt oder sich etwas ändert, das dich betrifft')],
   ['lists', tl('Listen'), tl('Neue Einträge in Listen, denen du folgst. Folgen schaltest du in der Liste ein.')],
   ['wish', tl('Wunschlisten'), tl('Erinnerung an Wunschlisten (Geburtstage, Weihnachten)')]].filter(([k]) => k !== 'wish' || meAdult()?.grp !== 'helper');

@@ -837,7 +837,7 @@ try:
     s, x = call('PATCH', f"{CE}/{p1.get('id')}", H, {'title': 'Weg'})
     check('pin: … and cannot change it', s in REFUSED, (s, x))
     check('pin: other Wir reads none of them', not [r for r in (items(CE + '?perPage=200', D) or []) if r['id'] in (p1.get('id'), p2.get('id'))], '')
-    # reminders of a pinned entry: one hour before, to the people named and the admins
+    # reminders of a pinned entry (its own, here 1 hour and 1 week before): to the people named and the admins
     try:
         from zoneinfo import ZoneInfo
         pstart = datetime.datetime.now(ZoneInfo('Europe/Berlin')) + datetime.timedelta(minutes=50)
@@ -845,7 +845,7 @@ try:
         pstart = datetime.datetime.utcnow() + datetime.timedelta(hours=1, minutes=50)
     for k in 'ABH':
         create('/api/collections/push_subs/records', {'A': A, 'B': B, 'H': H}[k], {'user': users[k]['id'], 'endpoint': ep(), 'keys': K1, 'topics': ['cal'], 'lang': 'de'})
-    s, p4 = create(CE, A, {'family': FAM, 'kind': 'event', 'title': 'Laternelaufen', 'date': pstart.strftime('%Y-%m-%d'), 'time_from': pstart.strftime('%H:%M'), 'who': [MH], 'pin': True, 'added_by': MB})
+    s, p4 = create(CE, A, {'family': FAM, 'kind': 'event', 'title': 'Laternelaufen', 'date': pstart.strftime('%Y-%m-%d'), 'time_from': pstart.strftime('%H:%M'), 'who': [MH], 'pin': True, 'alarm': ['PT1H', 'P1W'], 'added_by': MB})
     check('pin: a third coming one', s == 200 and p4.get('pin') is True, (s, p4))
     s, x = create(CE, A, {'family': FAM, 'kind': 'event', 'title': 'Zu viel', 'date': in_days(9), 'pin': True, 'added_by': MA})
     check('pin: at most 3 coming ones per Wir', s == 400 and code(x) == 'pin_limit', (s, x))
@@ -858,7 +858,7 @@ try:
         cq = lambda k: [q for q in (items(f"/api/collections/push_queue/records?perPage=200&filter={urllib.request.quote('user=' + chr(39) + users[k]['id'] + chr(39) + ' && topic=' + chr(39) + 'cal' + chr(39))}", SU) or []) if 'Laternelaufen' in q.get('title', '')]
         s, x = call('POST', '/api/djuu/push/claim', None, {}, headers={'X-Djuu-Push': SECRET})
         qh, qa, qb = cq('H'), cq('A'), cq('B')
-        check('pin: one hour before, the helper named gets "Wichtig: …" (no calendar access needed)', s == 200 and len(qh) == 1 and qh[0]['title'] == 'Wichtig: Laternelaufen' and qh[0]['url'] == './#wir', (s, qh))
+        check('pin: one hour before, the helper named gets "Nicht vergessen: …" (no calendar access needed)', s == 200 and len(qh) == 1 and qh[0]['title'] == 'Nicht vergessen: Laternelaufen' and qh[0]['url'] == './#wir', (s, qh))
         check('pin: … the admin too', len(qa) == 1 and qa[0]['url'] == './#wir=cal', qa)
         check('pin: … not the others of the family', qb == [], qb)
         s, x = call('POST', '/api/djuu/push/claim', None, {}, headers={'X-Djuu-Push': SECRET})
@@ -899,7 +899,7 @@ try:
     check('feed: changed days only within its window (-60 … +400 days)', 'SUMMARY:Nah' in flat and 'Ganz fern' not in flat, '')
 
     # reminders: at most 200 entries with an alarm per Wir; the alarm scan stays quick with many changed days
-    s, l = call('GET', f"/api/collections/cal_entries/records?perPage=1&filter={urllib.request.quote(chr(97) + 'larm!=' + chr(39) + chr(39))}", A)
+    s, l = call('GET', f"/api/collections/cal_entries/records?perPage=1&filter={urllib.request.quote('alarm:length>0')}", A)
     n_alarm, s, x = (l.get('totalItems', 0) if isinstance(l, dict) else 0), 200, {}
     t0 = time.time()
     while s == 200 and n_alarm < 205:

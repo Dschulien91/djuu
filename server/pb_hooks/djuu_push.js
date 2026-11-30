@@ -3,7 +3,7 @@
 // Loaded with require(). Nothing here sends anything itself: the sender container fetches due messages (see server/push/).
 
 const TOPICS = ["cal", "pickup", "lists", "wish"];
-const ALARM_MS = { PT15M: 15 * 60e3, PT1H: 60 * 60e3, P1D: 24 * 60 * 60e3 };
+const ALARM_MS = Object.fromEntries(Object.entries(require(`${__hooks}/djuu_utils.js`).ALARMS).map(([k, m]) => [k, m * 60e3]));
 const pad = (n) => String(n).padStart(2, "0");
 const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
 const isHm = (s) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(s || ""));
@@ -77,7 +77,7 @@ function enqueue(app, { user, topic, texts, url, sendAfter, key }) {
 // ---------- the family calendar ----------
 function entryOf(r) {
   return { id: r.id, family: r.getString("family"), kind: r.getString("kind"), title: r.getString("title"), date: r.getString("date"), time_from: r.getString("time_from"),
-    repeat: r.getString("repeat"), until: r.getString("until"), place: r.getString("place"), alarm: r.getString("alarm"),
+    repeat: r.getString("repeat"), until: r.getString("until"), place: r.getString("place"), alarm: UTILS.alarmsOf(r),
     who: arr(json(r.getString("who"), [])), kids: arr(json(r.getString("kids"), [])), overrides: obj(json(r.getString("overrides"), {})), changes: obj(json(r.getString("changes"), {})) };
 }
 const arr = (v) => (Array.isArray(v) ? v.map(String) : []);
@@ -127,9 +127,10 @@ function entryTitle(e, kidsText, lang) {
 // minute ahead is queued for the people it involves (who contains them, or nobody named = everyone with calendar access).
 // Runs before every fetch of the sender (every 30 s); dedup keeps it to one message per occurrence. Entries without a time
 // remind as if they started at 09:00.
-// "Wichtig" (cal_entries.pin): also the day before at 18:00 and, with a time, one hour before; these go to the people in
-// `who` (also helpers without calendar access: they read a pinned entry they are named in) and the admins, or with nobody
-// named to everyone with calendar access. The title starts with "Wichtig:".
+// Up to 3 reminders per entry (cal_entries.alarm, djuu_utils.js ALARMS), from "zum Beginn" to "1 Woche vorher".
+// Pinned ("Nicht vergessen", cal_entries.pin) changes who hears them: the people in `who` (also helpers without calendar access: they read
+// a pinned entry they are named in) and the admins, or with nobody named everyone with calendar access. The title starts
+// with "Nicht vergessen:".
 // Cost: the database picks the candidates (entries with an alarm that happen on one of the 2-3 days in question by their
 // rule, or whose single-day changes name one of those days); only those are read, page by page. At most 200 entries
 // with an alarm per Wir (djuu_family.pb.js).
@@ -147,33 +148,27 @@ function candidateIds(app, days) {
   const coll = app.findCollectionByNameOrId("cal_entries");
   if (coll.fields.getByName("changes")) ors.push(`(${days.map((d, i) => `changes LIKE {:l${i}}`).join(" OR ")})`);
   const rows = arrayOf(new DynamicModel({ id: "" }));
-  const pinned = coll.fields.getByName("pin") ? " OR pin = 1" : "";
-  app.db().newQuery(`SELECT id FROM cal_entries WHERE (alarm IN ('PT15M', 'PT1H', 'P1D')${pinned}) AND date != '' AND (${ors.join(" OR ")}) ORDER BY id LIMIT 20000`)
+  app.db().newQuery(`SELECT id FROM cal_entries WHERE alarm != '' AND alarm != '[]' AND date != '' AND (${ors.join(" OR ")}) ORDER BY id LIMIT 20000`)
     .bind(p).all(rows);
   return rows.map((r) => r.id);
 }
 
 function scanAlarms(app, nowMs) {
   const lo = nowMs - 15 * 60e3, hi = nowMs + 60e3;
-  // the days an occurrence can fall on: the reminder's day(s), and the day after (a reminder one day before)
-  const days = [...new Set([hamburgYmd(lo), hamburgYmd(hi), addDays(hamburgYmd(lo), 1), addDays(hamburgYmd(hi), 1)])].sort();
+  // the days an occurrence can fall on: the reminder's day(s), and the days 1, 2 and 7 later (reminders days before)
+  const days = [...new Set([hamburgYmd(lo), hamburgYmd(hi)].flatMap((d) => [0, 1, 2, 3, 7, 8].map((n) => addDays(d, n))))].sort();
   const daySet = new Set(days);
   const people = {};
   let n = 0;
   const ids = candidateIds(app, days);
   for (let i = 0; i < ids.length; i += 100) {
     for (const r of app.findRecordsByIds("cal_entries", ids.slice(i, i + 100))) {
-      const before = ALARM_MS[r.getString("alarm")], pin = r.getBool("pin");
-      if (!before && !pin) continue;
-      // the reminder moments of one occurrence: [tag, ms] ("" = the entry's own alarm, keeps its old dedup key)
+      const codes = UTILS.alarmsOf(r), pin = r.getBool("pin");
+      if (!codes.length) continue;
+      // the reminder moments of one occurrence: [tag for the dedup key, ms]
       const ats = (date, from) => {
-        const start = hamburgMs(date, isHm(from) ? from : "09:00"), out = [];
-        if (before) out.push(["", start - before]);
-        if (pin) {
-          out.push([":pin18", hamburgMs(addDays(date, -1), "18:00")]);
-          if (isHm(from) && before !== 3600e3) out.push([":pin1h", start - 3600e3]);
-        }
-        return out;
+        const start = hamburgMs(date, isHm(from) ? from : "09:00");
+        return codes.map((c) => [`:${c}`, start - ALARM_MS[c]]);
       };
       const due = (date, from) => ats(date, from).filter(([, at]) => at > lo && at <= hi);
       // cheap look first (no JSON read): does the rule put a reminder into the window, or do changes name one of the days?
@@ -195,8 +190,8 @@ function scanAlarms(app, nowMs) {
         const kidsDe = names(o.kids.map((id) => ppl[id] && ppl[id].name), "de"), kidsEn = names(o.kids.map((id) => ppl[id] && ppl[id].name), "en");
         const whereDe = o.place ? ` · ${o.place}` : "", oe = { ...e, title: o.title };
         const texts = {
-          de: [(pin ? "Wichtig: " : "") + entryTitle(oe, kidsDe, "de"), cap(dayText(o.date, "de", nowMs)) + (isHm(o.from) ? timeText(o.from, "de") : " (ganztägig)") + whereDe],
-          en: [(pin ? "Important: " : "") + entryTitle(oe, kidsEn, "en"), cap(dayText(o.date, "en", nowMs)) + (isHm(o.from) ? timeText(o.from, "en") : " (all day)") + whereDe],
+          de: [(pin ? "Nicht vergessen: " : "") + entryTitle(oe, kidsDe, "de"), cap(dayText(o.date, "de", nowMs)) + (isHm(o.from) ? timeText(o.from, "de") : " (ganztägig)") + whereDe],
+          en: [(pin ? "Don’t forget: " : "") + entryTitle(oe, kidsEn, "en"), cap(dayText(o.date, "en", nowMs)) + (isHm(o.from) ? timeText(o.from, "en") : " (all day)") + whereDe],
         };
         // who hears it: pinned: the people in `who` and the admins (nobody named: everyone with calendar access)
         const hears = (p) => (pin ? p.active && (o.who.length ? o.who.includes(p.id) || p.admin : p.ok) : p.ok && (!o.who.length || o.who.includes(p.id)));

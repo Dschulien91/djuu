@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '0.84';
+const VERSION = '0.85';
 const CONTACT = window.DJUU_CONTACT || {}; // config.js: reports and feedback stay hidden until an address is set
 // Logo on light backgrounds, as specified in the design PDF.
 const LOGO = `<span class="logo" role="img" aria-label="djuu"><span style="color:#6B4EE6">d</span><span style="color:#0E8F84">j</span><span style="color:#D6336C">u</span><span style="color:#CC6A00">u</span>
@@ -83,6 +83,7 @@ const ICON = {
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>',
   tooth: '<path d="M8 3.5c-2.6 0-4.5 2-4.5 4.8 0 2.8 1.4 4.3 2 6.8.6 2.6 1 5.9 2.6 5.9 1.4 0 1.7-3.3 2.4-5 .4-.9 1.6-.9 2 0 .7 1.7 1 5 2.4 5 1.6 0 2-3.3 2.6-5.9.6-2.5 2-4 2-6.8 0-2.8-1.9-4.8-4.5-4.8-1.6 0-2.4.9-4 .9s-2.4-.9-4-.9z"/>',
   flag: '<path d="M5.5 21V3.5"/><path d="M5.5 4h12l-2.5 4.5 2.5 4.5h-12"/>',
+  tack: '<path d="M9 3.5h6"/><path d="M10 3.5v5.2L7 12.5h10l-3-3.8V3.5"/><path d="M12 12.5V21"/>',
   pill: '<rect x="3" y="8.5" width="18" height="7" rx="3.5" transform="rotate(-45 12 12)"/><path d="M9.5 9.5l5 5"/>',
 };
 // an address opens in Google Maps (only when tapped; nothing is sent before)
@@ -2844,7 +2845,7 @@ function offerView(id) {
       ${un ? `<p class="text">${o.schedule ? `${tl('Laut Anbieter:')} <b>${esc(o.schedule)}</b>` : tl('Die genauen Termine stehen beim Anbieter.')}</p>`
       : `${dates.length ? `<p class="text">${dates.map(x => esc(fmtLong(x))).join('<br>')}${isRecurring(o) && dates.length === 6 ? `<br>${tl('und weitere')}` : ''}</p>` : `<p class="muted text">${tl('Keine weiteren Termine bekannt.')}</p>`}
       ${o.schedule ? `<p class="note">${tl('Laut Anbieter:')} ${esc(o.schedule)}</p>` : ''}`}</div>
-    <div class="sec"><h4>${tl('Wo')}</h4><p class="text">${o.online ? `<b>${tl('Online')}</b><br>` : ''}${esc(o.venue || '')}${o.address ? `<br>${esc(o.address)}` : ''}${d != null ? `<br><span class="muted">${fmtDist(d)} ${tl('von dir')}</span>` : ''}</p>
+    <div class="sec"><h4>${tl('Wo')}</h4><p class="text">${o.online ? `<b>${tl('Online')}</b><br>` : ''}${o.venue || o.address ? `<a class="contact" href="${esc(mapsUrl([o.venue, o.address].filter(Boolean).join(', ')))}" target="_blank" rel="noopener">${svg('pin')}${esc(o.venue || '')}${o.venue && o.address ? '<br>' : ''}${esc(o.address || '')}</a>` : ''}${d != null ? `<br><span class="muted">${fmtDist(d)} ${tl('von dir')}</span>` : ''}</p>
       ${!o.online && stationLine(offerPos(o)) ? `<p class="text">${stationLine(offerPos(o))}</p>` : ''}
       ${place ? `<button type="button" class="btn" data-onlyplace="${place.id}">${svg('pin')}${tl('Auf der Karte')}</button>` : ''}</div>
     <div class="sec"><h4>${tl('Für wen')}</h4><p class="text">${esc(who)}${fits === true ? ` · <b class="yes">${tl('passt zu euch')}</b>` : ''}</p>${o.age_guess === 1 && ageLabel(o.age_min_m, o.age_max_m) ? `<p class="note">${tl('Alter geschätzt nach Anbieter und Art des Angebots. Genaues beim Anbieter.')}</p>` : ''}${dogChip(offerDog(o)) ? `<div class="facts">${dogChip(offerDog(o))}</div>` : ''}</div>

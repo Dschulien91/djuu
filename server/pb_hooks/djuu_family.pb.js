@@ -70,8 +70,9 @@ const calEntryCheck = (e) => {
   const limit = () => e.json(400, { status: 400, code: "limit_reached", message: "Das Limit für diesen Bereich ist erreicht.", data: {} });
   if (!require(`${__hooks}/djuu_cal.js`).cleanRecordChanges(e.record)) return limit();
   const fam = e.record.getString("family");
-  const alarmNew = e.record.getString("alarm") && (e.record.isNew() || !e.record.original().getString("alarm"));
-  if (alarmNew && fam && e.app.countRecords("cal_entries", $dbx.exp("family = {:f} AND alarm != ''", { f: fam })) >= 200) return limit();
+  const U = require(`${__hooks}/djuu_utils.js`);
+  const alarmNew = U.alarmsOf(e.record).length > 0 && (e.record.isNew() || !U.alarmsOf(e.record.original()).length);
+  if (alarmNew && fam && e.app.countRecords("cal_entries", $dbx.exp("family = {:f} AND alarm != '' AND alarm != '[]'", { f: fam })) >= 200) return limit();
   // "Wichtig" (migration 1764400000): only single events (no repeat, not Bringen/Abholen or closing days); at most 3 coming
   // ones per Wir (today and later, Hamburg time)
   if (e.record.collection().fields.getByName("pin") && e.record.getBool("pin")) {

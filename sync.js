@@ -160,16 +160,19 @@ const SPECS = {
     local: () => store.cal || [], key: x => x.id, newId: x => x.id,
     payload: x => ({ kind: x.kind || 'event', title: (x.title || '').slice(0, 80), date: x.date || '', end_date: x.end || '', time_from: x.from || '', time_to: x.to || '',
       repeat: x.repeat || '', until: x.until || '', who: (x.who || []).filter(isPbId), kids: (x.kids || []).filter(isPbId), overrides: x.overrides || {}, plan: x.plan || '',
-      place: (x.place || '').slice(0, 80), alarm: x.alarm || '', note: (x.note || '').slice(0, 200), offer_id: x.offer || '', added_by: memberRef(x.by), changes: x.changes || {}, pin: !!x.pin && x.kind === 'event' && !x.repeat }),
+      place: (x.place || '').slice(0, 80), alarm: alarmsOf(x.alarm), note: (x.note || '').slice(0, 200), offer_id: x.offer || '', added_by: memberRef(x.by), changes: x.changes || {}, pin: !!x.pin && x.kind === 'event' && !x.repeat }),
     setAll(rs) {
       const arr = v => (Array.isArray(v) ? v.filter(x => typeof x === 'string') : []);
       const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
       store.cal = rs.map(r => ({ id: r.id, kind: r.kind || 'event', title: r.title || '', date: r.date || '', end: r.end_date || '', from: r.time_from || '', to: r.time_to || '', repeat: r.repeat || '', until: r.until || '',
-        who: arr(r.who), kids: arr(r.kids), overrides: obj(r.overrides), changes: obj(r.changes), plan: r.plan || '', place: r.place || '', alarm: r.alarm || '', note: r.note || '', offer: r.offer_id || '', pin: !!r.pin, by: r.added_by || '', at: when(r.created), ...(r._unsaved ? { unsaved: r._unsaved } : {}) }));
+        who: arr(r.who), kids: arr(r.kids), overrides: obj(r.overrides), changes: obj(r.changes), plan: r.plan || '', place: r.place || '', alarm: alarmsOf(r.alarm), note: r.note || '', offer: r.offer_id || '', pin: !!r.pin, by: r.added_by || '', at: when(r.created), ...(r._unsaved ? { unsaved: r._unsaved } : {}) }));
     },
   },
 };
 const COLLS = Object.keys(SPECS);
+// reminders of a calendar entry: up to 3 codes (the server takes the same, djuu_utils.js ALARMS); an old single value is a list of one
+const ALARM_CODES = ['PT0M', 'PT5M', 'PT10M', 'PT15M', 'PT30M', 'PT1H', 'PT2H', 'P1D', 'P2D', 'P1W'];
+const alarmsOf = v => [...new Set((Array.isArray(v) ? v : v ? [v] : []).map(String))].filter(c => ALARM_CODES.includes(c)).slice(0, 3);
 // Vorsorge of a child: { U1 … U9, U7a, Z1 … Z6: 'YYYY-MM-DD' | true } (the server cleans it the same way)
 const CHECKUP_KEYS = ['U1', 'U2', 'U3', 'U4', 'U5', 'U6', 'U7', 'U7a', 'U8', 'U9', 'Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6'];
 function checkupsOf(v) {

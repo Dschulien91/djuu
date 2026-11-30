@@ -119,7 +119,17 @@ function feedLines(app, fam, member, opts) {
   // an entry with one occurrence's changes on top
   const merged = (e, c) => ({ ...e, title: c.title != null ? c.title : e.title, time_from: c.from != null ? c.from : e.time_from, time_to: c.to != null ? c.to : (c.from != null ? "" : e.time_to),
     place: c.place != null ? c.place : e.place, note: c.note != null ? c.note : e.note, who: c.who || e.who, kids: c.kids || e.kids });
-  const alarmOf = (e) => (e.alarm && /^(PT15M|PT1H|P1D)$/.test(e.alarm) ? ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${esc(e.title || T.reminder)}`, `TRIGGER:-${e.alarm}`, "END:VALARM"] : []);
+  // up to 3 reminders (djuu_utils.js ALARMS): before the start; entries without a time from 09:00 of their day
+  const UT = require(`${__hooks}/djuu_utils.js`);
+  const dur = (min) => {
+    const a = Math.abs(min), d = Math.floor(a / 1440), h = Math.floor((a % 1440) / 60), m = a % 60;
+    const t = (h ? `${h}H` : "") + (m ? `${m}M` : "");
+    return (min < 0 ? "-" : "") + "P" + (d ? `${d}D` : "") + (t ? `T${t}` : d ? "" : "T0M");
+  };
+  const alarmOf = (e) => (Array.isArray(e.alarm) ? e.alarm : []).filter((c) => UT.ALARMS[c] != null).flatMap((c) => {
+    const trig = isHm(e.time_from) ? dur(-UT.ALARMS[c]) : dur(9 * 60 - UT.ALARMS[c]);
+    return ["BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${esc(e.title || T.reminder)}`, `TRIGGER:${trig}`, "END:VALARM"];
+  });
   const whereOf = (e) => (e.place ? [`LOCATION:${esc(e.place)}`] : []);
   const today = ymdOf(new Date()), from = addDays(today, -FEED_BACK), to = addDays(today, FEED_AHEAD);
   // read page by page (an entry may carry up to ~40 kB of JSON); stop at MAX_EVENTS
@@ -133,7 +143,7 @@ function feedLines(app, fam, member, opts) {
       // the JSON fields are read only where they are used (taken-over days: Bringen/Abholen; single days: repeating entries)
       const e = { id: r.id, kind, title: r.getString("title"), date: r.getString("date"), end: r.getString("end_date"), time_from: r.getString("time_from"),
         time_to: r.getString("time_to"), repeat: r.getString("repeat"), until: r.getString("until"), who: json(r.getString("who"), []), kids: json(r.getString("kids"), []),
-        overrides: byDay ? obj(json(r.getString("overrides"), {})) : {}, changes: byDay || r.getString("repeat") ? e0Changes(r) : {}, place: r.getString("place"), alarm: r.getString("alarm"), note: r.getString("note") };
+        overrides: byDay ? obj(json(r.getString("overrides"), {})) : {}, changes: byDay || r.getString("repeat") ? e0Changes(r) : {}, place: r.getString("place"), alarm: require(`${__hooks}/djuu_utils.js`).alarmsOf(r), note: r.getString("note") };
       if (!isYmd(e.date)) continue;
       if (e.kind === "closed") {
         const end = isYmd(e.end) && e.end >= e.date ? e.end : e.date;

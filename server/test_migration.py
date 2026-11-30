@@ -1,7 +1,7 @@
-"""Down/up check of the newest migration (1764400000_djuu_pins_dentist) on a COPY of a pb_data folder.
+"""Down/up check of the newest migration (1764500000_djuu_alarms) on a COPY of a pb_data folder.
 Run: python test_migration.py <pocketbase binary> <pb_data folder>   (the folder itself is never changed)
-Checks: down removes cal_entries.pin and the contacts role "zahnarzt" (the entries stay), up brings both back.
-(The check of 1764300000_djuu_health_seal, encryption up and down, is in git history: commit 681529a.)"""
+Checks: up turns cal_entries.alarm into a list of up to 3 (an old single value becomes a list of one), down goes back to
+one value of the old three. (Earlier checks are in git history: 1764400000 in 85f4b53, 1764300000 in 681529a.)"""
 import json
 import os
 import shutil
@@ -12,7 +12,7 @@ import tempfile
 
 PB, SRC = sys.argv[1], sys.argv[2]
 HERE = os.path.dirname(os.path.abspath(__file__))
-NAME = '1764400000_djuu_pins_dentist.js'
+NAME = '1764500000_djuu_alarms.js'
 results = []
 
 
@@ -27,31 +27,41 @@ shutil.copytree(SRC, D)
 args = ['--dir=' + D, '--migrationsDir=' + os.path.join(HERE, 'pb_migrations'), '--hooksDir=' + os.path.join(HERE, 'pb_hooks')]
 
 
+def db():
+    return sqlite3.connect(os.path.join(D, 'data.db'))
+
+
 def state():
-    c = sqlite3.connect(os.path.join(D, 'data.db'))
+    c = db()
     try:
-        cols = {r[1] for r in c.execute('pragma table_info(cal_entries)')}
         applied = {r[0] for r in c.execute('select file from _migrations')}
-        n = c.execute('select count(*) from cal_entries').fetchone()[0]
-        fields = json.loads(c.execute("select fields from _collections where name = 'contacts'").fetchone()[0])
-        roles = next((f.get('values') for f in fields if f.get('name') == 'role'), [])
-        rule = c.execute("select listRule from _collections where name = 'cal_entries'").fetchone()[0] or ''
-        return 'pin' in cols, 'zahnarzt' in roles, NAME in applied, n, 'pin = true' in rule
+        fields = json.loads(c.execute("select fields from _collections where name = 'cal_entries'").fetchone()[0])
+        f = next(x for x in fields if x.get('name') == 'alarm')
+        row = c.execute("select alarm from cal_entries where id = 'almtest00000001'").fetchone()
+        return NAME in applied, f.get('maxSelect'), len(f.get('values') or []), row[0] if row else None
     finally:
         c.close()
 
 
 try:
+    # an entry with an old single value, written before the migration runs
     r = subprocess.run([PB, 'migrate', 'up', *args], capture_output=True, text=True, timeout=120)
-    pin, zahn, applied, n0, rule = state()
-    check('up: cal_entries.pin, the role "zahnarzt", the rule for named helpers', r.returncode == 0 and pin and zahn and applied and rule, (r.returncode, pin, zahn, applied, rule, r.stderr[-300:]))
     r = subprocess.run([PB, 'migrate', 'down', '1', *args], input='y\n', capture_output=True, text=True, timeout=120)
-    pin, zahn, applied, n1, rule = state()
-    check('down: all three gone, the migration is no longer applied', r.returncode == 0 and not pin and not zahn and not applied and not rule, (r.returncode, pin, zahn, applied, rule, (r.stdout + r.stderr)[-300:]))
-    check('down: the calendar entries stay', n1 == n0, (n0, n1))
+    c = db()
+    fam = c.execute('select id from families limit 1').fetchone()[0]
+    c.execute("insert into cal_entries (id, family, kind, title, date, alarm) values ('almtest00000001', ?, 'event', 'Alt', '2026-12-01', 'PT1H')", (fam,))
+    c.commit(); c.close()
     r = subprocess.run([PB, 'migrate', 'up', *args], capture_output=True, text=True, timeout=120)
-    pin, zahn, applied, n2, rule = state()
-    check('up again: back', r.returncode == 0 and pin and zahn and applied and rule and n2 == n0, (r.returncode, pin, zahn, applied, r.stderr[-300:]))
+    applied, mx, nv, val = state()
+    check('up: alarm takes up to 3 of 10 values', r.returncode == 0 and applied and mx == 3 and nv == 10, (r.returncode, applied, mx, nv, r.stderr[-300:]))
+    check('up: an old single value becomes a list of one', val is not None and json.loads(val) == ['PT1H'], val)
+    c = db(); c.execute("update cal_entries set alarm = ? where id = 'almtest00000001'", (json.dumps(['PT5M', 'P1D', 'P1W']),)); c.commit(); c.close()
+    r = subprocess.run([PB, 'migrate', 'down', '1', *args], input='y\n', capture_output=True, text=True, timeout=120)
+    applied, mx, nv, val = state()
+    check('down: one value of the old three, the first old one kept', r.returncode == 0 and not applied and mx == 1 and nv == 3 and val in ('P1D', '["P1D"]'), (r.returncode, applied, mx, nv, val, (r.stdout + r.stderr)[-300:]))
+    r = subprocess.run([PB, 'migrate', 'up', *args], capture_output=True, text=True, timeout=120)
+    applied, mx, nv, val = state()
+    check('up again', r.returncode == 0 and applied and mx == 3 and json.loads(val) == ['P1D'], (r.returncode, applied, mx, val))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

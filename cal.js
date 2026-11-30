@@ -21,7 +21,10 @@ const CAL_VIEW_KEY = 'djuu.calview', CAL_LAYER_KEY = 'djuu.callayers', CAL_LINK_
 
 const CAL_KINDS = () => [['event', tl('Termin')], ['pickup', tl('Abholen')], ['dropoff', tl('Bringen')], ['closed', tl('Kita zu')]];
 const CAL_REPEATS = () => [['', tl('Einmal')], ['weekly', tl('Jede Woche')], ['biweekly', tl('Alle zwei Wochen')], ['monthly', tl('Jeden Monat')], ['yearly', tl('Jedes Jahr')]];
-const CAL_ALARMS = () => [['', tl('Keine Erinnerung')], ['PT15M', tl('15 Minuten vorher')], ['PT1H', tl('1 Stunde vorher')], ['P1D', tl('1 Tag vorher')]];
+// reminders like Google Calendar (up to 3); entries without a time remind at 9:00 of their day or days before
+const CAL_ALARMS = timed => timed
+  ? [['PT0M', tl('Zum Beginn')], ['PT5M', tl('5 Min. vorher')], ['PT10M', tl('10 Min. vorher')], ['PT15M', tl('15 Min. vorher')], ['PT30M', tl('30 Min. vorher')], ['PT1H', tl('1 Std. vorher')], ['PT2H', tl('2 Std. vorher')], ['P1D', tl('1 Tag vorher')], ['P2D', tl('2 Tage vorher')], ['P1W', tl('1 Woche vorher')]]
+  : [['PT0M', tl('Am Tag um 9 Uhr')], ['P1D', tl('1 Tag vorher um 9 Uhr')], ['P2D', tl('2 Tage vorher um 9 Uhr')], ['P1W', tl('1 Woche vorher um 9 Uhr')]];
 const PLAN_DAYS = [0, 1, 2, 3, 4]; // Mo–Fr
 const calEdit = () => perm('cal') === 'edit';
 // hidden while the server has no calendar yet (an app update before the server update)
@@ -293,8 +296,8 @@ function calRow(it, k) {
   const take = run && edit && !mine && k >= kOf(today0()) ? `<button type="button" class="chip" data-caltake="${esc(e.id)}|${k0}">${tl('Ich übernehme')}</button>` : '';
   const undo = run && edit && e.overrides?.[k0] === me ? `<button type="button" class="linkbtn" data-calgive="${esc(e.id)}|${k0}">${tl('Doch nicht')}</button>` : '';
   return `<li class="calrow${e.kind === 'closed' ? ' allday closed' : ''}${e.unsaved ? ' unsavedrow' : ''} ${kc}"><button type="button" class="calmain"${itemAct(it, k)}><span class="caltime">${e.kind === 'closed' ? svg('house') : esc(o.from || tl('ganztags'))}</span>
-    <span class="navtx"><b>${e.pin ? svg('flag', 'i pinflag') : ''}${esc(entryTitle(o, k))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${whoAvatars(run ? it.who : (e.kind === 'closed' ? e.kids || [] : (o.who || []).concat(o.kids || [])))}</button>
-    ${take || undo ? `<div class="calacts">${take}${undo}</div>` : ''}${unsavedMark(e)}</li>`;
+    <span class="navtx"><b>${e.pin ? svg('tack', 'i pinflag') : ''}${esc(entryTitle(o, k))}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${whoAvatars(run ? it.who : (e.kind === 'closed' ? e.kids || [] : (o.who || []).concat(o.kids || [])))}</button>
+    ${take || undo || o.place ? `<div class="calacts">${take}${undo}${o.place ? mapLink(o.place) : ''}</div>` : ''}${unsavedMark(e)}</li>`;
 }
 const noteShort = t => { const s = String(t || '').trim().replace(/\s+/g, ' '); return s.length > 60 ? s.slice(0, 59) + '…' : s; };
 // "Später": what comes after the days on screen (up to a year ahead), each family entry or birthday once (a series that is
@@ -313,13 +316,15 @@ function laterItems(days) {
   }
   return out;
 }
+// "Wo" always opens Google Maps
+const mapLink = place => `<a class="linkbtn calmap" href="${esc(mapsUrl(place))}" target="_blank" rel="noopener">${svg('pin')}${tl('In Google Maps')}</a>`;
 function laterRow(it) {
   const d = dOf(it.k), day = d.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
   if (it.src === 'bday') return `<li class="calrow allday bday kc k-bday"><span class="caltime">${svg('heart')}</span><span class="navtx"><b>${esc(it.title)}</b><small>${esc(day)} · ${tl('Geburtstag')}</small></span>${whoAvatars([it.kid.id])}</li>`;
   const e = it.e, o = it.o, run = isRun(e);
   const sub = [day, e.kind === 'closed' ? '' : o.from ? timeText(o) : tl('ganztags'), o.place, e.repeat && !o.changed ? CAL_REPEATS().find(r => r[0] === e.repeat)?.[1] : ''].filter(Boolean).join(' · ');
   return `<li class="calrow${e.kind === 'closed' ? ' allday closed' : ''} kc k-${e.kind}"><button type="button" class="calmain"${itemAct(it, it.k)}><span class="caltime">${e.kind === 'closed' ? svg('house') : svg('cal')}</span>
-    <span class="navtx"><b>${e.pin ? svg('flag', 'i pinflag') : ''}${esc(entryTitle(o, it.k))}</b><small>${esc(sub)}</small></span>${whoAvatars(run ? it.who : (e.kind === 'closed' ? e.kids || [] : (o.who || []).concat(o.kids || [])))}</button></li>`;
+    <span class="navtx"><b>${e.pin ? svg('tack', 'i pinflag') : ''}${esc(entryTitle(o, it.k))}</b><small>${esc(sub)}</small></span>${whoAvatars(run ? it.who : (e.kind === 'closed' ? e.kids || [] : (o.who || []).concat(o.kids || [])))}</button>${o.place ? `<div class="calacts">${mapLink(o.place)}</div>` : ''}</li>`;
 }
 
 // ---- Tag, 3 Tage, Woche: all-day row on top, then the hours ----
@@ -371,7 +376,7 @@ function calGridHtml() {
     const blocks = calLayout(timed).map(({ it, col, n: m }) => {
       const dur = Math.max(it.to - it.from, 20), sub = [itemTime(it), it.src === 'entry' && isRun(it.e) ? joinNames(nameList(it.who)) : it.place].filter(Boolean).join(' · ');
       return `<button type="button" class="cgev k-${it.kind}${dur < 45 ? ' short' : ''}${m >= 3 && n === 7 && !desktop() ? ' thin' : ''}"${itemAct(it, k)} style="${kindCss(it)}top:calc(var(--hh) * ${(it.from / 60).toFixed(3)});height:calc(var(--hh) * ${(dur / 60).toFixed(3)} - 2px);left:calc(${(100 * col / m).toFixed(2)}% + 1px);width:calc(${(100 / m).toFixed(2)}% - 2px)"
-        aria-label="${esc(it.title)}, ${esc(itemTime(it))}"><b>${it.src === 'entry' && it.e.pin ? svg('flag', 'i pinflag') : ''}${esc(it.title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
+        aria-label="${esc(it.title)}, ${esc(itemTime(it))}"><b>${it.src === 'entry' && it.e.pin ? svg('tack', 'i pinflag') : ''}${esc(it.title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</button>`;
     }).join('');
     return `<div class="cgcol${k === today ? ' today' : ''}${edit ? ' canadd' : ''}" data-calslot="${k}">${blocks}${k === today ? `<i class="cgnow" style="top:calc(var(--hh) * ${(nowMin / 60).toFixed(3)})" aria-hidden="true"></i>` : ''}</div>`;
   }).join('');
@@ -535,11 +540,37 @@ function calInfoView() {
     <p class="note">${tl('Nur zum Ansehen. Ändern kann, wer den Kalender bearbeiten darf.')}</p>`;
 }
 
+// U, J and Z appointments ("U7 Kinderarzt", "Z3 Zahnarzt"): the saved practices to choose from; the choice fills "Wo" and the
+// note (name and phone), and can be changed or left out
+function calPraxisRole(D) {
+  const key = String(D.title || '').split(' ')[0];
+  return typeof vGroupOf === 'function' && /^(U\d+a?|J1|Z\d)$/.test(key) ? vGroupOf(key).role : '';
+}
+function calPraxisField(D) {
+  const role = calPraxisRole(D); if (!role) return '';
+  const list = (store.contacts || []).filter(c => c.role === role);
+  const cur = D.praxis !== undefined ? D.praxis : (list.find(c => (c.address && D.place === c.address.slice(0, 80)) || D.place === c.name.slice(0, 80))?.id || '');
+  const lab = role === 'zahnarzt' ? tl('Zahnarztpraxis') : tl('Kinderarztpraxis');
+  return `<div class="field"><label>${esc(lab)} <small class="muted">${tl('freiwillig')}</small></label>
+    ${list.length ? `<div class="fgrid">${list.map(c => `<button type="button" class="chip${cur === c.id ? ' on' : ''}" data-calpraxis="${esc(c.id)}" aria-pressed="${cur === c.id}">${cur === c.id ? svg('check') : ''}${esc(c.name)}</button>`).join('')}
+      <button type="button" class="chip${cur ? '' : ' on'}" data-calpraxis="" aria-pressed="${!cur}">${cur ? '' : svg('check')}${tl('Andere')}</button></div>`
+      : `<p class="muted text">${tl('Noch keine Praxis gespeichert. Unter Wichtige Kontakte eintragen, dann füllt Djuu Adresse und Telefon aus.')}</p>`}</div>`;
+}
+function calPickPraxis(id) {
+  const D = CAL.edit, c = (store.contacts || []).find(x => x.id === id);
+  D.praxis = c ? c.id : '';
+  if (c) { D.place = String(c.address || c.name).slice(0, 80); D.note = [c.name, c.phone].filter(Boolean).join(', ').slice(0, 200); }
+  else {
+    const old = (store.contacts || []).find(x => x.address && x.address.slice(0, 80) === D.place || x.name.slice(0, 80) === D.place);
+    if (old) { D.place = ''; if (D.note === [old.name, old.phone].filter(Boolean).join(', ').slice(0, 200)) D.note = ''; }
+  }
+}
+
 // ---------- One screen: Was, Wann, Wiederholen, Wer, Wo, Erinnerung ----------
 function calDraft(kind, extra = {}) {
-  return { id: '', kind, title: '', date: kOf(today0()), end: '', from: '', to: '', repeat: '', until: '', who: [], kids: [], place: '', alarm: '', note: '', overrides: {}, pin: false, ...extra };
+  return { id: '', kind, title: '', date: kOf(today0()), end: '', from: '', to: '', repeat: '', until: '', who: [], kids: [], place: '', alarm: [], note: '', overrides: {}, pin: false, ...extra };
 }
-// "Wichtig": single events from today on, at most 3 per Wir (the server checks the same, djuu_family.pb.js)
+// "Nicht vergessen" (cal_entries.pin, "anheften"): single events from today on, at most 3 per Wir (the server checks the same)
 const PIN_MAX = 3;
 const calPinsComing = (exceptId = '') => (store.cal || []).filter(e => e.pin && e.kind === 'event' && !e.repeat && e.date >= kOf(today0()) && e.id !== exceptId);
 // the pinned entries this person sees at the top of Wir: those they take care of, all for admins, all when nobody is named;
@@ -549,18 +580,23 @@ function calPins() {
   return calPinsComing().filter(e => (!(e.who || []).length || e.who.includes(me) || isAdmin()) && !gone[`${e.id}:${e.date}`])
     .sort((a, b) => (a.date + (a.from || '')).localeCompare(b.date + (b.from || ''))).slice(0, PIN_MAX);
 }
+// Wir: one card "Nicht vergessen" with the pinned entries, the date on the left; each row closable for oneself
 function calPinCards() {
+  const list = calPins(); if (!list.length) return '';
   const t = today0();
-  return calPins().map(e => {
+  const rows = list.map(e => {
     const d = dOf(e.date), n = Math.round((new Date(e.date + 'T00:00') - t) / 864e5);
-    const day = n === 0 ? tl('Heute') : n === 1 ? tl('Morgen') : d.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
+    const top = n === 0 ? tl('Heute') : n === 1 ? tl('Morgen') : WD[dayIdx(d)];
+    const mon = d.toLocaleDateString(LOCALE, { month: 'short' });
     const kids = (e.kids || []).length ? ` · ${joinNames(nameList(e.kids))}` : '';
     const who = (e.who || []).length ? tl('kümmert sich: {who}', { who: joinNames(nameList(e.who)) }) : '';
     const open = calSee() ? ` data-calhub="${esc(e.date)}"` : ' disabled';
-    return `<div class="askcard pincard"><div class="pmain"><button type="button" class="rmain"${open}><small>${svg('flag')}${tl('Wichtig')}</small><b>${esc(e.title)}${esc(kids)}</b><span>${esc([day + (e.from ? ` ${e.from}` : ''), who].filter(Boolean).join(' · '))}</span></button>
-      ${e.place ? `<a class="tel" href="${esc(mapsUrl(e.place))}" target="_blank" rel="noopener">${svg('pin')}${esc(e.place)}</a>` : ''}${e.note ? `<p class="pnote">${telLinks(e.note)}</p>` : ''}</div>
-      <button type="button" class="round sm" data-pinx="${esc(e.id)}:${esc(e.date)}" aria-label="${tl('Ausblenden')}">${svg('close')}</button></div>`;
+    return `<li class="nvrow"><button type="button" class="nvmain"${open}><span class="nvdate"><small>${esc(top)}</small><b>${d.getDate()}</b><i>${esc(mon)}</i></span>
+        <span class="navtx"><b>${esc(e.title)}${esc(kids)}</b><small>${esc([e.from ? tl('{time} Uhr', { time: e.from }) : '', who].filter(Boolean).join(' · '))}</small></span></button>
+      <button type="button" class="round sm" data-pinx="${esc(e.id)}:${esc(e.date)}" aria-label="${tl('Ausblenden')}">${svg('close')}</button>
+      ${e.place || e.note ? `<div class="nvmore">${e.place ? `<a class="tel" href="${esc(mapsUrl(e.place))}" target="_blank" rel="noopener">${svg('pin')}${esc(e.place)}</a>` : ''}${e.note ? `<span class="nvnote">${telLinks(e.note)}</span>` : ''}</div>` : ''}</li>`;
   }).join('');
+  return `<div class="card nvcard"><div class="nvhead"><span class="nvic">${svg('tack')}</span><h4>${tl('Nicht vergessen')}</h4></div><ol class="nvlist">${rows}</ol></div>`;
 }
 function calEntryView() {
   const D = CAL.edit;
@@ -589,16 +625,19 @@ function calEntryView() {
     ${run ? `<div class="field"><label>${D.kind === 'pickup' ? tl('Wer holt ab?') : tl('Wer bringt?')}</label>${chips(adults, D.who, 'data-calrun')}</div>` : ''}
     ${run || closed ? '' : `${kids.length ? `<div class="field"><label>${tl('Für wen')} <small class="muted">${tl('freiwillig')}</small></label>${chips(kids, D.kids, 'data-calkid')}</div>` : ''}
       <div class="field"><label>${tl('Wer kümmert sich?')} <small class="muted">${tl('freiwillig')}</small></label>${chips(adults, D.who, 'data-calwho')}
-        ${(() => { const nc = D.who.map(id => adultById(id)).filter(a => a && a.perms?.cal === 'none'); return nc.length ? `<p class="note">${esc(tl('{names} hat keinen Zugang zum Kalender und sieht diesen Eintrag nur mit „Wichtig“.', { names: joinNames(nc.map(a => a.name)) }))}</p>` : ''; })()}</div>`}
+        ${(() => { const nc = D.who.map(id => adultById(id)).filter(a => a && a.perms?.cal === 'none'); return nc.length ? `<p class="note">${esc(tl('{names} hat keinen Zugang zum Kalender und sieht diesen Eintrag nur, wenn er angeheftet ist.', { names: joinNames(nc.map(a => a.name)) }))}</p>` : ''; })()}</div>`}
+    ${run || closed ? '' : calPraxisField(D)}
     <div class="field"><label for="calPlace">${tl('Wo')} <small class="muted">${tl('freiwillig')}</small></label><input id="calPlace" maxlength="80" value="${esc(D.place)}" placeholder="${closed ? tl('z. B. Kita Sonnenschein') : tl('z. B. Schule')}">
-      ${places.length ? `<div class="fgrid">${places.map(p => `<button type="button" class="chip" data-calplace="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}</div>
+      ${places.length ? `<div class="fgrid">${places.map(p => `<button type="button" class="chip" data-calplace="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}
+      ${D.place ? mapLink(D.place) : ''}</div>
     <div class="field"><label for="calNote">${tl('Notiz')} <small class="muted">${tl('freiwillig')}</small></label><textarea id="calNote" maxlength="200" rows="2" placeholder="${closed ? tl('z. B. Notbetreuung möglich') : tl('z. B. Turnbeutel mitgeben')}">${esc(D.note || '')}</textarea></div>
-    ${closed ? '' : `<div class="field"><label for="calAlarm">${tl('Erinnerung')}</label><select id="calAlarm">${CAL_ALARMS().map(([v, l]) => `<option value="${v}"${D.alarm === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
-      <p class="note">${tl('Die Erinnerung kommt von der Kalender-App, in der ihr den Familienkalender abonniert habt.')}</p></div>`}
+    ${closed ? '' : `<div class="field"><label>${tl('Erinnerungen')} <small class="muted">${tl('bis zu 3')}</small></label>
+      <div class="fgrid">${CAL_ALARMS(isHm(D.from)).map(([v, l]) => `<button type="button" class="chip${(D.alarm || []).includes(v) ? ' on' : ''}" data-calalarm="${v}" aria-pressed="${(D.alarm || []).includes(v)}">${(D.alarm || []).includes(v) ? svg('check') : ''}${esc(l)}</button>`).join('')}</div>
+      <p class="note">${tl('Als Mitteilung von Djuu an alle, die es betrifft (wenn sie Mitteilungen eingeschaltet haben), und in eurer Kalender-App, wenn ihr den Familienkalender abonniert habt.')}</p></div>`}
     ${D.kind === 'event' && !D.repeat && !one ? (() => {
       const full = !D.pin && calPinsComing(D.id).length >= PIN_MAX;
-      return `<div class="card navlist calpinbox"><label class="navrow switchrow"><span class="navic">${svg('flag')}</span><span class="navtx"><b>${tl('Wichtig')}</b><small>${full ? tl('Es gibt schon 3 wichtige Termine. Nimm bei einem anderen „Wichtig“ heraus.') : tl('Oben in Wir für die, die sich kümmern, und die Admins. Mit Mitteilung am Vortag um 18 Uhr und eine Stunde vorher.')}</small></span>
-        <span class="tglr"><span class="tglbox"><input type="checkbox" role="switch" id="calPin" aria-label="${tl('Wichtig')}"${D.pin ? ' checked' : ''}${full ? ' disabled' : ''}></span></span></label></div>`;
+      return `<div class="card navlist calpinbox"><label class="navrow switchrow"><span class="navic">${svg('tack')}</span><span class="navtx"><b>${tl('Anheften')}</b><small>${full ? tl('Es sind schon 3 Einträge angeheftet. Löse zuerst einen anderen.') : tl('Oben in Wir unter „Nicht vergessen“, für die, die sich kümmern, und die Admins. Die Erinnerungen gehen an sie; ohne eigene: 1 Tag und 1 Stunde vorher.')}</small></span>
+        <span class="tglr"><span class="tglbox"><input type="checkbox" role="switch" id="calPin" aria-label="${tl('Anheften')}"${D.pin ? ' checked' : ''}${full ? ' disabled' : ''}></span></span></label></div>`;
     })() : ''}
     ${one && changeOf(CAL.series, D.occ) ? `<p class="center"><button type="button" class="linkbtn" data-calrevert="1">${tl('Änderung für diesen Tag zurücknehmen')}</button></p>` : ''}
     <div class="stick"><button type="button" class="btn big primary" data-calsave="1">${tl('Speichern')}</button>${D.id ? `<button type="button" class="btn ghost" data-caldel="1">${one ? tl('Nur diesen löschen') : tl('Löschen')}</button>` : ''}</div>
@@ -616,7 +655,6 @@ function calReadForm() {
   if (v('calRepeat') != null) D.repeat = v('calRepeat');
   if (v('calUntil') != null) D.until = v('calUntil');
   if (v('calPlace') != null) D.place = v('calPlace').trim();
-  if (v('calAlarm') != null) D.alarm = v('calAlarm');
   if (v('calNote') != null) D.note = v('calNote').trim().slice(0, 200);
   const pin = document.getElementById('calPin'); if (pin) D.pin = pin.checked;
 }
@@ -670,13 +708,18 @@ function calSave() {
   if ((run || closed) && !D.kids.length && !D.title) return toast(tl('Bitte wähle das Kind.'));
   if (D.from && !isHm(D.from)) return toast(tl('Die Uhrzeit stimmt nicht.'));
   if (D.to && (!isHm(D.to) || !D.from || D.to <= D.from)) D.to = '';
-  if (closed) { D.from = D.to = D.repeat = D.until = D.alarm = ''; if (!isYmd(D.end) || D.end < D.date) D.end = D.date; }
+  if (closed) { D.from = D.to = D.repeat = D.until = ''; D.alarm = []; if (!isYmd(D.end) || D.end < D.date) D.end = D.date; }
   else D.end = '';
   if (!D.repeat) D.until = '';
   if (D.until && D.until < D.date) D.until = '';
   if (run) D.title = '';
   if (D.kind !== 'event' || D.repeat) D.pin = false;
-  if (D.pin && !store.cal.find(e => e.id === D.id)?.pin && calPinsComing(D.id).length >= PIN_MAX) return toast(tl('Es gibt schon 3 wichtige Termine. Nimm bei einem anderen „Wichtig“ heraus.'));
+  if (D.pin && !store.cal.find(e => e.id === D.id)?.pin && calPinsComing(D.id).length >= PIN_MAX) return toast(tl('Es sind schon 3 Einträge angeheftet. Löse zuerst einen anderen.'));
+  // reminders: only those that fit (without a time: 9:00 of the day or days before); pinned without any: 1 day and 1 hour before
+  const allowed = CAL_ALARMS(isHm(D.from)).map(a => a[0]);
+  D.alarm = (D.alarm || []).filter(c => allowed.includes(c)).slice(0, 3);
+  if (D.pin && !D.alarm.length && !closed) D.alarm = isHm(D.from) ? ['P1D', 'PT1H'] : ['P1D'];
+  delete D.praxis;
   const rec = { ...D, id: D.id || pbId(), by: D.by || meId(), at: D.at || Date.now() };
   const i = store.cal.findIndex(e => e.id === rec.id);
   if (i >= 0) store.cal[i] = rec; else store.cal.push(rec);
@@ -772,7 +815,7 @@ function calKidHtml(k) {
 // for the offer page (app.js): "Wir gehen hin" on one date makes a calendar entry linked to the offer
 function calAddFromOffer(offerId, date) {
   const o = OFFER_BY_ID.get(offerId); if (!o || !calSee() || !calEdit()) return false;
-  CAL.edit = calDraft('event', { title: titleOf(o).slice(0, 80), date: isYmd(date) ? date : kOf(today0()), from: isHm(o.time_from) ? o.time_from : '', to: isHm(o.time_to) ? o.time_to : '', place: String(o.venue || '').slice(0, 80), offer: offerId, who: meId() ? [meId()] : [] });
+  CAL.edit = calDraft('event', { title: titleOf(o).slice(0, 80), date: isYmd(date) ? date : kOf(today0()), from: isHm(o.time_from) ? o.time_from : '', to: isHm(o.time_to) ? o.time_to : '', place: [o.venue, o.address].filter(Boolean).join(', ').slice(0, 80), offer: offerId, who: meId() ? [meId()] : [] });
   openWir('calentry');
   return true;
 }
@@ -933,6 +976,14 @@ document.addEventListener('click', e => {
     if (kid) D.kids = next; else D.who = next; renderPanel();
   }
   else if (d.calplace) { calReadForm(); CAL.edit.place = d.calplace.slice(0, 80); renderPanel(); }
+  else if (d.calalarm) {
+    calReadForm(); const L = CAL.edit.alarm = Array.isArray(CAL.edit.alarm) ? CAL.edit.alarm : [];
+    if (L.includes(d.calalarm)) CAL.edit.alarm = L.filter(x => x !== d.calalarm);
+    else if (L.length >= 3) return toast(tl('Höchstens 3 Erinnerungen.'));
+    else CAL.edit.alarm = L.concat(d.calalarm);
+    renderPanel();
+  }
+  else if ('calpraxis' in d) { calReadForm(); calPickPraxis(d.calpraxis); renderPanel(); }
   else if (d.calsave) calSave();
   else if (d.caldel && CAL.edit?.scope === 'one') {
     const D = CAL.edit, x = store.cal.find(y => y.id === D.id);
