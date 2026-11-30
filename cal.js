@@ -580,7 +580,9 @@ function calPins() {
   return calPinsComing().filter(e => (!(e.who || []).length || e.who.includes(me) || isAdmin()) && !gone[`${e.id}:${e.date}`])
     .sort((a, b) => (a.date + (a.from || '')).localeCompare(b.date + (b.from || ''))).slice(0, PIN_MAX);
 }
-// Wir: one card "Nicht vergessen" with the pinned entries, the date on the left; each row closable for oneself
+// Wir: one card "Nicht vergessen" with the pinned entries. A row shows the date, the title and the time; a tap opens
+// the details (who takes care, place for Maps, note with phone numbers, the day in the calendar). Rows closable for oneself.
+const PIN_OPEN = new Set(); // open rows, only while the app runs
 function calPinCards() {
   const list = calPins(); if (!list.length) return '';
   const t = today0();
@@ -590,11 +592,13 @@ function calPinCards() {
     const mon = d.toLocaleDateString(LOCALE, { month: 'short' });
     const kids = (e.kids || []).length ? ` · ${joinNames(nameList(e.kids))}` : '';
     const who = (e.who || []).length ? tl('kümmert sich: {who}', { who: joinNames(nameList(e.who)) }) : '';
-    const open = calSee() ? ` data-calhub="${esc(e.date)}"` : ' disabled';
-    return `<li class="nvrow"><button type="button" class="nvmain"${open}><span class="nvdate"><small>${esc(top)}</small><b>${d.getDate()}</b><i>${esc(mon)}</i></span>
-        <span class="navtx"><b>${esc(e.title)}${esc(kids)}</b><small>${esc([e.from ? tl('{time} Uhr', { time: e.from }) : '', who].filter(Boolean).join(' · '))}</small></span></button>
-      <button type="button" class="round sm" data-pinx="${esc(e.id)}:${esc(e.date)}" aria-label="${tl('Ausblenden')}">${svg('close')}</button>
-      ${e.place || e.note ? `<div class="nvmore">${e.place ? `<a class="tel" href="${esc(mapsUrl(e.place))}" target="_blank" rel="noopener">${svg('pin')}${esc(e.place)}</a>` : ''}${e.note ? `<span class="nvnote">${telLinks(e.note)}</span>` : ''}</div>` : ''}</li>`;
+    const key = `${e.id}:${e.date}`, isOpen = PIN_OPEN.has(key);
+    const more = [who ? `<span class="nvwho">${esc(who)}</span>` : '', e.place ? `<a class="tel" href="${esc(mapsUrl(e.place))}" target="_blank" rel="noopener">${svg('pin')}${esc(e.place)}</a>` : '',
+      e.note ? `<span class="nvnote">${telLinks(e.note)}</span>` : '', calSee() ? `<button type="button" class="linkbtn nvcal" data-calhub="${esc(e.date)}">${svg('cal')}${tl('Im Kalender öffnen')}</button>` : ''].filter(Boolean).join('');
+    return `<li class="nvrow${isOpen ? ' open' : ''}"><button type="button" class="nvmain" data-pinopen="${esc(key)}" aria-expanded="${isOpen}"${more ? '' : ' disabled'}><span class="nvdate"><small>${esc(top)}</small><b>${d.getDate()}</b><i>${esc(mon)}</i></span>
+        <span class="navtx"><b>${esc(e.title)}${esc(kids)}</b>${e.from ? `<small>${esc(tl('{time} Uhr', { time: e.from }))}</small>` : ''}</span>${more ? svg('up', 'i nvchev') : ''}</button>
+      <button type="button" class="round sm" data-pinx="${esc(key)}" aria-label="${tl('Ausblenden')}">${svg('close')}</button>
+      ${isOpen && more ? `<div class="nvmore">${more}</div>` : ''}</li>`;
   }).join('');
   return `<div class="card nvcard"><div class="nvhead"><span class="nvic">${svg('tack')}</span><h4>${tl('Nicht vergessen')}</h4></div><ol class="nvlist">${rows}</ol></div>`;
 }
@@ -631,9 +635,13 @@ function calEntryView() {
       ${places.length ? `<div class="fgrid">${places.map(p => `<button type="button" class="chip" data-calplace="${esc(p)}">${esc(p)}</button>`).join('')}</div>` : ''}
       ${D.place ? mapLink(D.place) : ''}</div>
     <div class="field"><label for="calNote">${tl('Notiz')} <small class="muted">${tl('freiwillig')}</small></label><textarea id="calNote" maxlength="200" rows="2" placeholder="${closed ? tl('z. B. Notbetreuung möglich') : tl('z. B. Turnbeutel mitgeben')}">${esc(D.note || '')}</textarea></div>
-    ${closed ? '' : `<div class="field"><label>${tl('Erinnerungen')} <small class="muted">${tl('bis zu 3')}</small></label>
-      <div class="fgrid">${CAL_ALARMS(isHm(D.from)).map(([v, l]) => `<button type="button" class="chip${(D.alarm || []).includes(v) ? ' on' : ''}" data-calalarm="${v}" aria-pressed="${(D.alarm || []).includes(v)}">${(D.alarm || []).includes(v) ? svg('check') : ''}${esc(l)}</button>`).join('')}</div>
-      <p class="note">${tl('Als Mitteilung von Djuu an alle, die es betrifft (wenn sie Mitteilungen eingeschaltet haben), und in eurer Kalender-App, wenn ihr den Familienkalender abonniert habt.')}</p></div>`}
+    ${closed ? '' : (() => {
+      const opts = CAL_ALARMS(isHm(D.from)), chosen = (D.alarm || []).map(c => opts.find(o => o[0] === c)).filter(Boolean);
+      return `<div class="field"><label for="calAlarmAdd">${tl('Erinnerungen')} <small class="muted">${tl('bis zu 3')}</small></label>
+      ${chosen.length ? `<ul class="alarmlist">${chosen.map(([v, l]) => `<li>${svg('bell')}<span>${esc(l)}</span><button type="button" class="round sm" data-calalarmx="${v}" aria-label="${esc(tl('{what} entfernen', { what: l }))}">${svg('close')}</button></li>`).join('')}</ul>` : ''}
+      ${chosen.length < 3 ? `<select id="calAlarmAdd" class="alarmadd"><option value="">${chosen.length ? tl('Weitere Erinnerung …') : tl('Erinnerung hinzufügen …')}</option>${opts.filter(o => !(D.alarm || []).includes(o[0])).map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join('')}</select>` : ''}
+      <p class="note">${tl('Als Mitteilung von Djuu und in eurer abonnierten Kalender-App.')}</p></div>`;
+    })()}
     ${D.kind === 'event' && !D.repeat && !one ? (() => {
       const full = !D.pin && calPinsComing(D.id).length >= PIN_MAX;
       return `<div class="card navlist calpinbox"><label class="navrow switchrow"><span class="navic">${svg('tack')}</span><span class="navtx"><b>${tl('Anheften')}</b><small>${full ? tl('Es sind schon 3 Einträge angeheftet. Löse zuerst einen anderen.') : tl('Oben in Wir unter „Nicht vergessen“, für die, die sich kümmern, und die Admins. Die Erinnerungen gehen an sie; ohne eigene: 1 Tag und 1 Stunde vorher.')}</small></span>
@@ -939,6 +947,7 @@ document.addEventListener('click', e => {
   else if (d.caltoday) { CAL.date = kOf(today0()); CAL.menu = ''; CAL.scroll = null; CAL.span = 8; calRemember(); renderPanel(); }
   else if (d.calshift) calShift(+d.calshift);
   else if (d.calday) { CAL.view = 'day'; CAL.date = d.calday; CAL.menu = ''; CAL.scroll = null; calRemember(); renderPanel(); }
+  else if (d.pinopen) { if (PIN_OPEN.has(d.pinopen)) PIN_OPEN.delete(d.pinopen); else PIN_OPEN.add(d.pinopen); renderPanel(); }
   else if (d.pinx) { const p = store.prompted.pin = store.prompted.pin || {}; p[d.pinx] = Date.now(); save(); renderPanel(); }
   else if (d.calhub) { CAL.view = 'day'; CAL.date = d.calhub; CAL.menu = ''; CAL.scroll = null; calRemember(); go({ type: 'wir', page: 'cal' }); }
   else if (d.calsel) { CAL.date = d.calsel; calRemember(); renderPanel(); }
@@ -976,13 +985,7 @@ document.addEventListener('click', e => {
     if (kid) D.kids = next; else D.who = next; renderPanel();
   }
   else if (d.calplace) { calReadForm(); CAL.edit.place = d.calplace.slice(0, 80); renderPanel(); }
-  else if (d.calalarm) {
-    calReadForm(); const L = CAL.edit.alarm = Array.isArray(CAL.edit.alarm) ? CAL.edit.alarm : [];
-    if (L.includes(d.calalarm)) CAL.edit.alarm = L.filter(x => x !== d.calalarm);
-    else if (L.length >= 3) return toast(tl('Höchstens 3 Erinnerungen.'));
-    else CAL.edit.alarm = L.concat(d.calalarm);
-    renderPanel();
-  }
+  else if (d.calalarmx) { calReadForm(); CAL.edit.alarm = (CAL.edit.alarm || []).filter(x => x !== d.calalarmx); renderPanel(); }
   else if ('calpraxis' in d) { calReadForm(); calPickPraxis(d.calpraxis); renderPanel(); }
   else if (d.calsave) calSave();
   else if (d.caldel && CAL.edit?.scope === 'one') {
@@ -1023,5 +1026,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && CAL.menu &
 document.addEventListener('change', e => {
   if (e.target.dataset?.callayer) { CAL_LAYERS[e.target.dataset.callayer] = e.target.checked; writeJson(CAL_LAYER_KEY, CAL_LAYERS); CAL_MEMO.clear(); return; }
   if (e.target.id === 'calRepeat' && CAL.edit) { calReadForm(); renderPanel(); }
+  // a reminder from the dropdown; a time added or removed changes which reminders fit (without a time: at 9:00)
+  if (e.target.id === 'calAlarmAdd' && CAL.edit && e.target.value) { calReadForm(); const L = CAL.edit.alarm || []; if (!L.includes(e.target.value) && L.length < 3) CAL.edit.alarm = L.concat(e.target.value); renderPanel(); }
+  if (e.target.id === 'calFrom' && CAL.edit && !!e.target.value !== !!CAL.edit.from) { calReadForm(); const ok = CAL_ALARMS(isHm(CAL.edit.from)).map(a => a[0]); CAL.edit.alarm = (CAL.edit.alarm || []).filter(c => ok.includes(c)); renderPanel(); }
   if (e.target.id === 'calDate' && CAL.edit) { calReadForm(); if (CAL.edit.kind === 'closed' && (!CAL.edit.end || CAL.edit.end < CAL.edit.date)) { CAL.edit.end = CAL.edit.date; renderPanel(); } }
 });

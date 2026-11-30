@@ -1666,5 +1666,6 @@ window.DJUU_I18N.en = {
   'Als Mitteilung von Djuu an alle, die es betrifft (wenn sie Mitteilungen eingeschaltet haben), und in eurer Kalender-App, wenn ihr den Familienkalender abonniert habt.': 'As a Djuu notification to everyone it involves (if they switched notifications on), and in your calendar app if you subscribed to the family calendar.',
   'Anheften': 'Pin', 'Es sind schon 3 Einträge angeheftet. Löse zuerst einen anderen.': 'There are already 3 pinned entries. Unpin another one first.',
   'Oben in Wir unter „Nicht vergessen“, für die, die sich kümmern, und die Admins. Die Erinnerungen gehen an sie; ohne eigene: 1 Tag und 1 Stunde vorher.': 'At the top of Us under “Don’t forget”, for those taking care of it and the admins. The reminders go to them; without your own: 1 day and 1 hour before.',
-  'Höchstens 3 Erinnerungen.': 'At most 3 reminders.',
+  'Im Kalender öffnen': 'Open in the calendar', '{what} entfernen': 'Remove {what}', 'Weitere Erinnerung …': 'Another reminder …', 'Erinnerung hinzufügen …': 'Add a reminder …',
+  'Als Mitteilung von Djuu und in eurer abonnierten Kalender-App.': 'As a Djuu notification and in your subscribed calendar app.',
 };

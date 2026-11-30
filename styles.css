@@ -1532,3 +1532,17 @@ a.tel svg.i { width: 15px; height: 15px; }
 .uvisits .unote { margin: 10px 0 0; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-size: 13.5px; color: var(--muted); }
 .uvisits .unote p { margin: 0 0 6px; }
 .uvisits .unote p:last-child { margin: 0; color: var(--ink); }
+
+/* v0.86: "Nicht vergessen" rows open on a tap; reminders as a short list with one dropdown */
+.nvmain .nvchev { flex: none; margin-left: auto; width: 18px; height: 18px; color: var(--muted); transform: rotate(180deg); transition: transform .15s; }
+.nvrow.open .nvchev { transform: none; }
+.nvmain .navtx { min-width: 0; }
+.nvmore { grid-column: 1 / -1; display: grid; gap: 2px; padding: 4px 0 2px 60px; }
+.nvmore .nvwho { font-size: 13.5px; color: var(--muted); }
+.nvmore .nvcal { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; min-height: 36px; color: var(--brand); font-weight: 700; text-decoration: none; font-size: 13.5px; }
+.nvmore .nvcal svg.i { width: 16px; height: 16px; }
+.alarmlist { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 4px; }
+.alarmlist li { display: flex; align-items: center; gap: 10px; padding: 2px 0 2px 2px; min-height: 40px; }
+.alarmlist li svg.i { width: 18px; height: 18px; color: var(--brand); flex: none; }
+.alarmlist li span { flex: 1; }
+select.alarmadd { color: var(--brand); font-weight: 600; }
