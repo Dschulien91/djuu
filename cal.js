@@ -589,13 +589,13 @@ function calPinCards() {
   const rows = list.map(e => {
     const d = dOf(e.date), n = Math.round((new Date(e.date + 'T00:00') - t) / 864e5);
     const top = n === 0 ? tl('Heute') : n === 1 ? tl('Morgen') : WD[dayIdx(d)];
-    const mon = d.toLocaleDateString(LOCALE, { month: 'short' });
+    const mon = d.getMonth() !== t.getMonth() || d.getFullYear() !== t.getFullYear() ? d.toLocaleDateString(LOCALE, { month: 'short' }) : '';
     const kids = (e.kids || []).length ? ` · ${joinNames(nameList(e.kids))}` : '';
     const who = (e.who || []).length ? tl('kümmert sich: {who}', { who: joinNames(nameList(e.who)) }) : '';
     const key = `${e.id}:${e.date}`, isOpen = PIN_OPEN.has(key);
     const more = [who ? `<span class="nvwho">${esc(who)}</span>` : '', e.place ? `<a class="tel" href="${esc(mapsUrl(e.place))}" target="_blank" rel="noopener">${svg('pin')}${esc(e.place)}</a>` : '',
       e.note ? `<span class="nvnote">${telLinks(e.note)}</span>` : '', calSee() ? `<button type="button" class="linkbtn nvcal" data-calhub="${esc(e.date)}">${svg('cal')}${tl('Im Kalender öffnen')}</button>` : ''].filter(Boolean).join('');
-    return `<li class="nvrow${isOpen ? ' open' : ''}"><button type="button" class="nvmain" data-pinopen="${esc(key)}" aria-expanded="${isOpen}"${more ? '' : ' disabled'}><span class="nvdate"><small>${esc(top)}</small><b>${d.getDate()}</b><i>${esc(mon)}</i></span>
+    return `<li class="nvrow${isOpen ? ' open' : ''}"><button type="button" class="nvmain" data-pinopen="${esc(key)}" aria-expanded="${isOpen}"${more ? '' : ' disabled'}><span class="nvdate${n <= 1 ? ' soon' : ''}"><small>${esc(top)}</small><b>${d.getDate()}</b>${mon ? `<i>${esc(mon)}</i>` : ''}</span>
         <span class="navtx"><b>${esc(e.title)}${esc(kids)}</b>${e.from ? `<small>${esc(tl('{time} Uhr', { time: e.from }))}</small>` : ''}</span>${more ? svg('up', 'i nvchev') : ''}</button>
       <button type="button" class="round sm" data-pinx="${esc(key)}" aria-label="${tl('Ausblenden')}">${svg('close')}</button>
       ${isOpen && more ? `<div class="nvmore">${more}</div>` : ''}</li>`;

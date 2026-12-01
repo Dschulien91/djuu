@@ -1519,9 +1519,10 @@ a.tel svg.i { width: 15px; height: 15px; }
 .nvrow + .nvrow { border-top: 1px solid var(--line); }
 .nvmain { display: flex; align-items: center; gap: 12px; border: 0; background: none; padding: 0; text-align: left; color: inherit; font: inherit; min-height: 48px; min-width: 0; }
 .nvmain:disabled { opacity: 1; cursor: default; }
-.nvdate { flex: none; width: 48px; display: grid; justify-items: center; background: var(--surface-2); border-radius: 12px; padding: 4px 0 5px; color: var(--brand); line-height: 1.1; }
-.nvdate small { font-size: 11px; font-weight: 700; }
-.nvdate b { font: 600 19px var(--font-display); }
+.nvdate { flex: none; width: 44px; display: grid; justify-items: center; line-height: 1.15; color: var(--ink); }
+.nvdate small { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.nvdate.soon small { color: var(--brand); font-weight: 700; }
+.nvdate b { font: 600 16px var(--font-display); }
 .nvdate i { font-style: normal; font-size: 11px; color: var(--muted); }
 .nvmore { grid-column: 1 / -1; display: grid; gap: 2px; padding: 2px 0 0 60px; }
 .nvmore a.tel { font-size: 14px; min-height: 30px; display: inline-flex; align-items: center; gap: 4px; overflow-wrap: anywhere; }
@@ -1537,7 +1538,7 @@ a.tel svg.i { width: 15px; height: 15px; }
 .nvmain .nvchev { flex: none; margin-left: auto; width: 18px; height: 18px; color: var(--muted); transform: rotate(180deg); transition: transform .15s; }
 .nvrow.open .nvchev { transform: none; }
 .nvmain .navtx { min-width: 0; }
-.nvmore { grid-column: 1 / -1; display: grid; gap: 2px; padding: 4px 0 2px 60px; }
+.nvmore { grid-column: 1 / -1; display: grid; gap: 2px; padding: 4px 0 2px 56px; }
 .nvmore .nvwho { font-size: 13.5px; color: var(--muted); }
 .nvmore .nvcal { justify-self: start; display: inline-flex; align-items: center; gap: 6px; padding: 4px 0; min-height: 36px; color: var(--brand); font-weight: 700; text-decoration: none; font-size: 13.5px; }
 .nvmore .nvcal svg.i { width: 16px; height: 16px; }
@@ -1546,3 +1547,7 @@ a.tel svg.i { width: 15px; height: 15px; }
 .alarmlist li svg.i { width: 18px; height: 18px; color: var(--brand); flex: none; }
 .alarmlist li span { flex: 1; }
 select.alarmadd { color: var(--brand); font-weight: 600; }
+
+/* v0.87: Personen without names under the pictures; open invites are dashed circles */
+.avbtn.named.invited { width: 46px; max-width: 46px; }
+.card.people .cardhead .round.sm svg.i { width: 18px; height: 18px; }

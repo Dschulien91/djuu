@@ -141,20 +141,19 @@ function wirHub() {
   const fam = adults.filter(a => a.grp !== 'helper').length, help = adults.filter(a => a.grp === 'helper').length;
   const nd = dogs().length;
   const count = [fam && `${fam} ${fam === 1 ? tl('Erwachsene:r') : tl('Erwachsene')}`, kids.length && `${kids.length} ${kids.length === 1 ? tl('Kind') : tl('Kinder')}`, help && `${help} ${help === 1 ? tl('Helfer:in') : tl('Helfer:innen')}`, nd && `${nd} ${nd === 1 ? tl('Hund') : tl('Hunde')}`].filter(Boolean).join(' · ');
-  // the first name under every avatar; invited adults who have not joined yet (admins: open invites) with a quiet "eingeladen"
-  const first = n => String(n || '').trim().split(/\s+/)[0] || '';
-  const person = m => `<button type="button" class="avbtn named" data-wirperson="${m.id}" aria-label="${esc(m.name)}">${avatarHtml(m)}<small>${esc(first(m.name))}</small></button>`;
+  // only the pictures (the names are in "Verwalten"); invited adults who have not joined yet (admins: open invites) as dashed circles
+  const person = m => `<button type="button" class="avbtn named" data-wirperson="${m.id}" aria-label="${esc(m.name)}" title="${esc(m.name)}">${avatarHtml(m)}</button>`;
   if (isAdmin() && (!W.invAt || Date.now() - W.invAt > 60000)) loadInvites();
   const invited = openInvites().map(i => {
     const n = i.name || (i.role ? tl(i.role) : i.group === 'helper' ? tl('Helfer:in') : tl('Familie'));
-    return `<button type="button" class="avbtn named invited" data-wir="people" aria-label="${esc(n)} · ${tl('eingeladen')}"><span class="av ghost">${i.name ? esc(i.name.slice(0, 1).toUpperCase()) : svg('link')}</span><small>${esc(first(n))}</small><small class="inv">${tl('eingeladen')}</small></button>`;
+    return `<button type="button" class="avbtn named invited" data-wir="people" aria-label="${esc(n)} · ${tl('eingeladen')}" title="${esc(n)} · ${tl('eingeladen')}"><span class="av ghost">${i.name ? esc(i.name.slice(0, 1).toUpperCase()) : svg('link')}</span></button>`;
   });
   const humans = ms.filter(m => !m.kid && adultById(m.id)?.grp !== 'helper').concat(ms.filter(m => m.kid), ms.filter(m => !m.kid && adultById(m.id)?.grp === 'helper')).map(person).concat(invited);
-  const pets = dogs().map(d => `<button type="button" class="avbtn dogav" data-wirdog="${d.id}" aria-label="${esc(dogName(d))}">${dogAv(d)}<small>${esc(dogName(d))}</small></button>`);
-  // as many avatars as fit in one row (46 px + 6 px gap each, the line before the dogs, a wider invite, the add button), then "+N"
+  const pets = dogs().map(d => `<button type="button" class="avbtn dogav" data-wirdog="${d.id}" aria-label="${esc(dogName(d))}" title="${esc(dogName(d))}">${dogAv(d)}</button>`);
+  // as many pictures as fit in one row (46 px + 6 px gap each, the line before the dogs, the add button), then "+N"
   const width = ($('#panelBody')?.clientWidth || 360) - 66 - (pets.length ? 12 : 0); // panel and card padding, card border
   const fit = w => Math.max(3, Math.floor((w + 6) / 52) - (isAdmin() ? 1 : 0)), all = humans.length + pets.length;
-  const slots = invited.length && all <= fit(width) ? fit(width - 12) : fit(width); // a shown invite is 12 px wider
+  const slots = fit(width);
   const over = all > slots, room = over ? slots - 1 : all, h = Math.min(humans.length, room), dg = room - h;
   const more = over ? [`<button type="button" class="avbtn named" data-wir="people" aria-label="${tl('Alle anzeigen')}"><span class="av more">+${all - room}</span></button>`] : [];
   const shown = humans.slice(0, h).concat(dg ? [`<span class="avsep" aria-hidden="true"></span>`].concat(pets.slice(0, dg)) : [], more);
@@ -163,7 +162,7 @@ function wirHub() {
   const me = meAdult();
   return `${wirHeadHtml()}${reloginHint()}
     ${expired(me) && signedIn() ? hint(tl('Dein Zugang ist abgelaufen. Der Admin kann ihn verlängern.')) : ''}
-    <div class="card people"><div class="cardhead"><h4>${tl('Personen')}</h4><button type="button" class="linkbtn" data-wir="people">${tl('Verwalten')}</button></div>
+    <div class="card people"><div class="cardhead"><h4>${tl('Personen')}</h4><button type="button" class="round sm" data-wir="people" aria-label="${tl('Verwalten')}" title="${tl('Verwalten')}">${svg('edit')}</button></div>
       <div class="avrow">${shown.join('')}
         ${isAdmin() ? `<button type="button" class="avbtn named" data-wir="addwho" aria-label="${tl('Person hinzufügen')}"><span class="av add">${svg('plus')}</span></button>` : ''}</div>
       <p class="note">${count || tl('Noch niemand eingetragen.')}</p></div>
