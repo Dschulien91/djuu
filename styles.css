@@ -1557,3 +1557,11 @@ select.alarmadd { color: var(--brand); font-weight: 600; }
 .nvacts .linkbtn { padding: 6px 0; min-height: 36px; font-size: 13.5px; font-weight: 700; text-decoration: none; }
 .nvacts .nvcal { color: var(--brand); }
 .nvacts .nvhide { color: var(--muted); }
+
+/* v0.89: secondary buttons as bare symbols (variant A): no circle, a grey outline symbol, the touch area stays 44 px.
+   With a background stay: the map buttons (.roundbtn), the camera on photos (.cambtn), chips that are round (.chip.round). */
+.round:not(.chip), .sheethead .round:not(.chip), .card.people .cardhead .round.sm { background: none; color: var(--muted); }
+.round:not(.chip) svg.i { width: 20px; height: 20px; }
+.round:not(.chip):hover { background: color-mix(in srgb, var(--brand) 8%, transparent); }
+.round:not(.chip):active { background: color-mix(in srgb, var(--brand) 14%, transparent); }
+.nvrow .nvtoggle { color: var(--muted); }
