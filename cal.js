@@ -593,12 +593,14 @@ function calPinCards() {
     const kids = (e.kids || []).length ? ` · ${joinNames(nameList(e.kids))}` : '';
     const who = (e.who || []).length ? tl('kümmert sich: {who}', { who: joinNames(nameList(e.who)) }) : '';
     const key = `${e.id}:${e.date}`, isOpen = PIN_OPEN.has(key);
+    // one round button per row (open / close the details); "Ausblenden" is inside the details
     const more = [who ? `<span class="nvwho">${esc(who)}</span>` : '', e.place ? `<a class="tel" href="${esc(mapsUrl(e.place))}" target="_blank" rel="noopener">${svg('pin')}${esc(e.place)}</a>` : '',
-      e.note ? `<span class="nvnote">${telLinks(e.note)}</span>` : '', calSee() ? `<button type="button" class="linkbtn nvcal" data-calhub="${esc(e.date)}">${svg('cal')}${tl('Im Kalender öffnen')}</button>` : ''].filter(Boolean).join('');
-    return `<li class="nvrow${isOpen ? ' open' : ''}"><button type="button" class="nvmain" data-pinopen="${esc(key)}" aria-expanded="${isOpen}"${more ? '' : ' disabled'}><span class="nvdate${n <= 1 ? ' soon' : ''}"><small>${esc(top)}</small><b>${d.getDate()}</b>${mon ? `<i>${esc(mon)}</i>` : ''}</span>
-        <span class="navtx"><b>${esc(e.title)}${esc(kids)}</b>${e.from ? `<small>${esc(tl('{time} Uhr', { time: e.from }))}</small>` : ''}</span>${more ? svg('up', 'i nvchev') : ''}</button>
-      <button type="button" class="round sm" data-pinx="${esc(key)}" aria-label="${tl('Ausblenden')}">${svg('close')}</button>
-      ${isOpen && more ? `<div class="nvmore">${more}</div>` : ''}</li>`;
+      e.note ? `<span class="nvnote">${telLinks(e.note)}</span>` : ''].filter(Boolean).join('');
+    const acts = `<span class="nvacts">${calSee() ? `<button type="button" class="linkbtn nvcal" data-calhub="${esc(e.date)}">${tl('Im Kalender öffnen')}</button>` : ''}<button type="button" class="linkbtn nvhide" data-pinx="${esc(key)}">${tl('Ausblenden')}</button></span>`;
+    return `<li class="nvrow${isOpen ? ' open' : ''}"><button type="button" class="nvmain" data-pinopen="${esc(key)}" aria-expanded="${isOpen}"><span class="nvdate"><small>${esc(top)}</small><b>${d.getDate()}</b>${mon ? `<i>${esc(mon)}</i>` : ''}</span>
+        <span class="navtx"><b>${esc(e.title)}${esc(kids)}</b>${e.from ? `<small>${esc(tl('{time} Uhr', { time: e.from }))}</small>` : ''}</span></button>
+      <button type="button" class="round sm nvtoggle" data-pinopen="${esc(key)}" aria-expanded="${isOpen}" aria-label="${isOpen ? tl('Weniger') : tl('Details')}">${svg(isOpen ? 'up' : 'down')}</button>
+      ${isOpen ? `<div class="nvmore">${more}${acts}</div>` : ''}</li>`;
   }).join('');
   return `<div class="card nvcard"><div class="nvhead"><span class="nvic">${svg('tack')}</span><h4>${tl('Nicht vergessen')}</h4></div><ol class="nvlist">${rows}</ol></div>`;
 }

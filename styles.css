@@ -1521,7 +1521,6 @@ a.tel svg.i { width: 15px; height: 15px; }
 .nvmain:disabled { opacity: 1; cursor: default; }
 .nvdate { flex: none; width: 44px; display: grid; justify-items: center; line-height: 1.15; color: var(--ink); }
 .nvdate small { font-size: 11.5px; font-weight: 600; color: var(--muted); }
-.nvdate.soon small { color: var(--brand); font-weight: 700; }
 .nvdate b { font: 600 16px var(--font-display); }
 .nvdate i { font-style: normal; font-size: 11px; color: var(--muted); }
 .nvmore { grid-column: 1 / -1; display: grid; gap: 2px; padding: 2px 0 0 60px; }
@@ -1551,3 +1550,10 @@ select.alarmadd { color: var(--brand); font-weight: 600; }
 /* v0.87: Personen without names under the pictures; open invites are dashed circles */
 .avbtn.named.invited { width: 46px; max-width: 46px; }
 .card.people .cardhead .round.sm svg.i { width: 18px; height: 18px; }
+
+/* v0.88: "Nicht vergessen": one round button per row; "Im Kalender öffnen" and "Ausblenden" inside the details */
+.nvrow .nvtoggle { color: var(--brand); }
+.nvacts { display: flex; flex-wrap: wrap; gap: 0 18px; }
+.nvacts .linkbtn { padding: 6px 0; min-height: 36px; font-size: 13.5px; font-weight: 700; text-decoration: none; }
+.nvacts .nvcal { color: var(--brand); }
+.nvacts .nvhide { color: var(--muted); }
