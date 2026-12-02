@@ -145,7 +145,7 @@ function wirHub() {
   const person = m => `<button type="button" class="avbtn named" data-wirperson="${m.id}" aria-label="${esc(m.name)}" title="${esc(m.name)}">${avatarHtml(m)}</button>`;
   if (isAdmin() && (!W.invAt || Date.now() - W.invAt > 60000)) loadInvites();
   const invited = openInvites().map(i => {
-    const n = i.name || (i.role ? tl(i.role) : i.group === 'helper' ? tl('Helfer:in') : tl('Familie'));
+    const n = i.name || (i.role ? tl(i.role) : i.group === 'helper' ? tl('Helfer:in') : tl('Erwachsene:r'));
     return `<button type="button" class="avbtn named invited" data-wir="people" aria-label="${esc(n)} · ${tl('eingeladen')}" title="${esc(n)} · ${tl('eingeladen')}"><span class="av ghost">${i.name ? esc(i.name.slice(0, 1).toUpperCase()) : svg('link')}</span></button>`;
   });
   const humans = ms.filter(m => !m.kid && adultById(m.id)?.grp !== 'helper').concat(ms.filter(m => m.kid), ms.filter(m => !m.kid && adultById(m.id)?.grp === 'helper')).map(person).concat(invited);
@@ -246,7 +246,7 @@ function onboardingView() {
       <div class="stick"><button type="button" class="btn big primary" data-onb="3">${tl('Weiter')}</button><button type="button" class="btn ghost" data-onb="3" data-skip="1">${tl('Überspringen')}</button></div>`;
   }
   return `${dots}<h2 class="big">${tl('Gehört jemand dazu?')}</h2><p class="muted text">${tl('Lade Familie oder Helfer:innen ein, dann teilt ihr Einkauf, Besorgungen und Kalender. Jede:r bekommt einen eigenen Zugang.')}</p>
-    <div class="radiocards">${[['family', 'user', tl('Familie'), tl('Eigener Zugang, bearbeitet mit')], ['helper', 'heart', tl('Helfer:in'), tl('Zugang nach deiner Wahl')]].map(([g, ic, t, s]) =>
+    <div class="radiocards">${[['family', 'user', tl('Erwachsene:r'), tl('Eigener Zugang, bearbeitet mit')], ['helper', 'heart', tl('Helfer:in'), tl('Zugang nach deiner Wahl')]].map(([g, ic, t, s]) =>
       `<button type="button" class="radiocard${W.add.grp === g && W.onbPick ? ' on' : ''}" data-onbpick="${g}"><span class="navic">${svg(ic)}</span><span class="navtx"><b>${t}</b><small>${s}</small></span><i class="radio"></i></button>`).join('')}</div>
     ${hint(`${tl('Das geht auch später unter')} <b>${tl('Wir')} › ${tl('Personen')}</b>.`)}
     <div class="stick"><button type="button" class="btn big primary" data-onb="invite"${W.onbPick ? '' : ' disabled'}>${tl('Einladen')}</button><button type="button" class="btn ghost" data-onb="done">${tl('Später')}</button></div>`;
@@ -266,17 +266,20 @@ function peopleView() {
   const row = (m, sub, badge) => `<li><button type="button" class="prow" data-wirperson="${m.id}">${avatarHtml(m)}<span class="navtx"><b>${esc(m.name)}${m.id === meId() ? ` ${tl('(du)')}` : ''}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${badge ? `<span class="pill ${badge[1]}">${badge[0]}</span>` : ''}${svg('next')}</button></li>`;
   const group = (title, sub, list) => `<div class="sec"><h4>${title}<small>${sub}</small></h4>${list.length ? `<ol class="card plist">${list.join('')}</ol>` : `<p class="muted text">${tl('Noch niemand.')}</p>`}</div>`;
   const adultRow = a => row(ms.find(m => m.id === a.id), adultSub(a), badgeOf(a));
+  // under every group its own "+ … hinzufügen": adults and helpers are invited by admins, children by the family group
+  const add = (attr, label) => `<button type="button" class="linkbtn plus" ${attr}>${svg('plus')}${label}</button>`;
   return `${head(tl('Personen'), `${tl('Wir')} · ${ms.length} ${ms.length === 1 ? tl('Person') : tl('Personen')}`)}
-    ${group(tl('Familie'), tl('Mit eigenem Zugang'), adults.filter(a => a.grp !== 'helper').map(adultRow))}
+    ${group(tl('Erwachsene'), tl('Mit eigenem Zugang'), adults.filter(a => a.grp !== 'helper').map(adultRow))}
+    ${isAdmin() ? add('data-addwho="family"', tl('Erwachsene:n hinzufügen')) : ''}
     ${group(tl('Kinder'), tl('Nur ein Eintrag, kein Zugang'), kids.map(m => { const k = kidById(m.id); return row(m, kidAgeText(k) + (k.approx && !k.remote ? ` · ${tl('Geburtsdatum ergänzen')}` : ''), null); }))}
-    ${canEditFamily() && !isAdmin() ? `<button type="button" class="linkbtn plus" data-addkidpage="1">${svg('plus')}${tl('Kind hinzufügen')}</button>` : ''}
+    ${isAdmin() ? add('data-addwho="kid"', tl('Kind hinzufügen')) : canEditFamily() ? add('data-addkidpage="1"', tl('Kind hinzufügen')) : ''}
     ${group(tl('Helfer:innen'), tl('Du bestimmst, was sie sehen'), adults.filter(a => a.grp === 'helper').map(adultRow))}
+    ${isAdmin() ? add('data-addwho="helper"', tl('Helfer:in hinzufügen')) : ''}
     ${invitesHtml()}
     ${meAdult()?.grp === 'helper' ? '' : `<div class="sec dogsec"><h4>${tl('Hunde')}<small>${tl('Für Hinweise, wo Hunde erlaubt sind')}</small></h4>
       ${dogs().length ? `<ol class="card plist dogs">${dogs().map(d => `<li><button type="button" class="prow" data-wirdog="${d.id}">${dogAv(d)}<span class="navtx"><b>${esc(dogName(d))}</b></span>${svg('next')}</button></li>`).join('')}</ol>` : ''}
       ${canEditFamily() ? `<button type="button" class="linkbtn plus" data-adddog="1">${svg('plus')}${tl('Hund hinzufügen')}</button>` : ''}</div>`}
-    ${moreAboutHtml()}
-    ${isAdmin() ? `<div class="stick"><button type="button" class="btn big primary" data-wir="addwho">${svg('plus')}${tl('Person hinzufügen')}</button></div>` : ''}`;
+    ${moreAboutHtml()}`;
 }
 // Personen › Eingeladen (admins): invite links that were sent and not used yet; a link can be taken back
 function invitesHtml() {
@@ -286,7 +289,7 @@ function invitesHtml() {
   if (!list.length) return '';
   const day = t => { const d = new Date(String(t || '').replace(' ', 'T')); return isNaN(d) ? '' : d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }); };
   return `<div class="sec"><h4>${tl('Eingeladen')}<small>${tl('Noch nicht beigetreten')}</small></h4><ol class="card plist">${list.map(i => {
-    const grp = i.group === 'helper' ? tl('Helfer:in') : tl('Familie'), title = i.name || (i.role ? tl(i.role) : grp);
+    const grp = i.group === 'helper' ? tl('Helfer:in') : tl('Erwachsene:r'), title = i.name || (i.role ? tl(i.role) : grp);
     const sub = [title !== grp ? grp : '', i.role && i.name ? tl(i.role) : '', i.until && day(i.until) ? tl('Zugang bis {date}', { date: day(i.until) }) : '',
       day(i.created) && tl('eingeladen am {date}', { date: day(i.created) }), day(i.expires) && tl('Link gilt bis {date}', { date: day(i.expires) })].filter(Boolean).join(' · ');
     return `<li class="invrow"><span class="navic">${svg('link')}</span><span class="navtx"><b>${esc(title)}</b><small>${esc(sub)}</small></span><button type="button" class="linkbtn" data-invrevoke="${esc(i.id)}"${W.busy ? ' disabled' : ''}>${tl('Link zurückziehen')}</button></li>`;
@@ -329,7 +332,7 @@ function addPersonView() {
   const A = W.add;
   // the family group adds children and dogs; inviting people is the admin's
   if (signedIn() && !isAdmin() && !['kid', 'dog'].includes(A.grp)) A.grp = 'kid';
-  const segs = [['family', tl('Familie')], ['kid', tl('Kind')], ['dog', tl('Hund')], ['helper', tl('Helfer:in')]].filter(([g]) => !signedIn() || isAdmin() || ['kid', 'dog'].includes(g));
+  const segs = [['family', tl('Erwachsene:r')], ['kid', tl('Kind')], ['dog', tl('Hund')], ['helper', tl('Helfer:in')]].filter(([g]) => !signedIn() || isAdmin() || ['kid', 'dog'].includes(g));
   const seg = `<div class="segs" role="tablist">${segs.map(([g, l]) =>
     `<button type="button" role="tab" aria-selected="${A.grp === g}" class="${A.grp === g ? 'on' : ''}" data-addgrp="${g}">${l}</button>`).join('')}</div>`;
   if (A.grp === 'dog') {
@@ -370,7 +373,7 @@ function personView(id) {
   const admin = isAdmin(), canEditAccess = admin && !a.admin, canEditName = self || (admin && !isFounder(a)); // the founder's own entry only by the founder
   const invited = a.at ? new Date(a.at).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) : '';
   const access = a.account ? tl('eigener Zugang') : tl('ohne eigenen Zugang');
-  return `${head(tl('{name} bearbeiten', { name: esc(a.name || tl('Person')) }), `${esc(a.grp === 'helper' ? tl('Helfer:in') : tl('Familie'))} · ${access}`)}
+  return `${head(tl('{name} bearbeiten', { name: esc(a.name || tl('Person')) }), `${esc(a.grp === 'helper' ? tl('Helfer:in') : tl('Erwachsene:r'))} · ${access}`)}
     ${looksTop(a, 'adult', canEditName ? `<div class="field"><label for="pName">${tl('Vorname oder Spitzname')}</label><input id="pName" data-adult="${i}" data-k="name" maxlength="30" value="${esc(a.name || '')}"></div>` : '')}
     <p class="note">${[invited && `${a.account ? tl('Eingeladen am') : tl('Eingetragen am')} ${invited}`, (admin || self) && emailOf(a.id), isFounder(a) && tl('Hat das Wir angelegt')].filter(Boolean).map(esc).join(' · ') || (a.admin ? tl('Admin dieses Wir') : '')}</p>
     ${canEditName ? `

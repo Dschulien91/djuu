@@ -1668,4 +1668,5 @@ window.DJUU_I18N.en = {
   'Oben in Wir unter „Nicht vergessen“, für die, die sich kümmern, und die Admins. Die Erinnerungen gehen an sie; ohne eigene: 1 Tag und 1 Stunde vorher.': 'At the top of Us under “Don’t forget”, for those taking care of it and the admins. The reminders go to them; without your own: 1 day and 1 hour before.',
   'Im Kalender öffnen': 'Open in the calendar', '{what} entfernen': 'Remove {what}', 'Weitere Erinnerung …': 'Another reminder …', 'Erinnerung hinzufügen …': 'Add a reminder …',
   'Als Mitteilung von Djuu und in eurer abonnierten Kalender-App.': 'As a Djuu notification and in your subscribed calendar app.',
+  'Erwachsene:n hinzufügen': 'Add an adult', 'Helfer:in hinzufügen': 'Add a helper',
 };
