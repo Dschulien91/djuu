@@ -1565,3 +1565,8 @@ select.alarmadd { color: var(--brand); font-weight: 600; }
 .round:not(.chip):hover { background: color-mix(in srgb, var(--brand) 8%, transparent); }
 .round:not(.chip):active { background: color-mix(in srgb, var(--brand) 14%, transparent); }
 .nvrow .nvtoggle { color: var(--muted); }
+
+/* v0.90: "Nicht vergessen": the tack in grey without a circle next to the title, a thin purple line on the left of the card */
+.card.nvcard { border-left: 3px solid var(--brand); }
+.nvic { width: auto; height: auto; background: none; color: var(--muted); }
+.nvhead { gap: 8px; }
