@@ -162,7 +162,7 @@ function wirHub() {
   const me = meAdult();
   return `${wirHeadHtml()}${reloginHint()}
     ${expired(me) && signedIn() ? hint(tl('Dein Zugang ist abgelaufen. Der Admin kann ihn verlängern.')) : ''}
-    <div class="card people"><div class="cardhead"><h4>${tl('Personen')}</h4><button type="button" class="round sm" data-wir="people" aria-label="${tl('Verwalten')}" title="${tl('Verwalten')}">${svg('edit')}</button></div>
+    <div class="card people"><div class="cardhead"><h4>${tl('Personen')}</h4>${me?.grp === 'helper' ? `<button type="button" class="round sm" data-wir="people" aria-label="${tl('Alle anzeigen')}" title="${tl('Alle anzeigen')}">${svg('next')}</button>` : `<button type="button" class="round sm" data-wir="people" aria-label="${tl('Verwalten')}" title="${tl('Verwalten')}">${svg('edit')}</button>`}</div>
       <div class="avrow">${shown.join('')}
         ${isAdmin() ? `<button type="button" class="avbtn named" data-wir="addwho" aria-label="${tl('Person hinzufügen')}"><span class="av add">${svg('plus')}</span></button>` : ''}</div>
       <p class="note">${count || tl('Noch niemand eingetragen.')}</p></div>
@@ -210,9 +210,7 @@ function looksTop(x, kind, nameField) {
       ${edit ? `<button type="button" class="linkbtn strong" data-lookphoto="${kind}|${x.id}">${x.photo ? tl('Foto ändern') : tl('Foto hinzufügen')} · ${tl('freiwillig')}</button>` : ''}</div>
     ${nameField}
     ${kind === 'dog' && edit ? `<div class="field"><label>${tl('Farbe')}</label>${colorPicker(x.id, x.color || '#FFD166')}</div>` : ''}
-    ${kind !== 'dog' && edit ? `<div class="field"><label>${tl('Farbe')} <small class="muted">${tl('Gilt für Listen, Filter und Kalender')}</small></label>${colorPicker(x.id, m.color)}</div>
-      <div class="field"><label>${tl('So sieht man {name}', { name: esc(m.name) })}</label>
-        <div class="previewrow" style="--c:${m.color}"><span class="navtx"><b>${tl('Babyschwimmen')}</b><small>${tl('Mi · 10:00')} · ${esc(m.name)}</small></span>${avatarHtml(m, 'xs')}</div></div>` : ''}
+    ${kind !== 'dog' && edit ? `<div class="field"><label>${tl('Farbe')} <small class="muted">${tl('Gilt für Listen, Filter und Kalender')}</small></label>${colorPicker(x.id, m.color)}</div>` : ''}
     <p class="note">${kind === 'kid' ? tl('Das Foto von {name} sehen nur Mitglieder der Familie.', { name: esc(x.name || tl('Kind')) }) : kind === 'dog' ? tl('Das Foto sehen nur Mitglieder der Familie.') : tl('Alle im Wir sehen das Foto.')}</p>`;
 }
 
@@ -273,13 +271,13 @@ function peopleView() {
     ${isAdmin() ? add('data-addwho="family"', tl('Erwachsene:n hinzufügen')) : ''}
     ${group(tl('Kinder'), tl('Nur ein Eintrag, kein Zugang'), kids.map(m => { const k = kidById(m.id); return row(m, kidAgeText(k) + (k.approx && !k.remote ? ` · ${tl('Geburtsdatum ergänzen')}` : ''), null); }))}
     ${isAdmin() ? add('data-addwho="kid"', tl('Kind hinzufügen')) : canEditFamily() ? add('data-addkidpage="1"', tl('Kind hinzufügen')) : ''}
-    ${group(tl('Helfer:innen'), tl('Du bestimmst, was sie sehen'), adults.filter(a => a.grp === 'helper').map(adultRow))}
+    ${group(tl('Helfer:innen'), isAdmin() ? tl('Du bestimmst, was sie sehen') : adults.filter(a => a.admin).length > 1 ? tl('Die Admins bestimmen, was sie sehen') : tl('Der Admin bestimmt, was sie sehen'), adults.filter(a => a.grp === 'helper').map(adultRow))}
     ${isAdmin() ? add('data-addwho="helper"', tl('Helfer:in hinzufügen')) : ''}
     ${invitesHtml()}
     ${meAdult()?.grp === 'helper' ? '' : `<div class="sec dogsec"><h4>${tl('Hunde')}<small>${tl('Für Hinweise, wo Hunde erlaubt sind')}</small></h4>
       ${dogs().length ? `<ol class="card plist dogs">${dogs().map(d => `<li><button type="button" class="prow" data-wirdog="${d.id}">${dogAv(d)}<span class="navtx"><b>${esc(dogName(d))}</b></span>${svg('next')}</button></li>`).join('')}</ol>` : ''}
       ${canEditFamily() ? `<button type="button" class="linkbtn plus" data-adddog="1">${svg('plus')}${tl('Hund hinzufügen')}</button>` : ''}</div>`}
-    ${moreAboutHtml()}`;
+    ${meAdult()?.grp === 'helper' ? '' : moreAboutHtml()}`;
 }
 // Personen › Eingeladen (admins): invite links that were sent and not used yet; a link can be taken back
 function invitesHtml() {
@@ -332,23 +330,33 @@ function addPersonView() {
   const A = W.add;
   // the family group adds children and dogs; inviting people is the admin's
   if (signedIn() && !isAdmin() && !['kid', 'dog'].includes(A.grp)) A.grp = 'kid';
-  const segs = [['family', tl('Erwachsene:r')], ['kid', tl('Kind')], ['dog', tl('Hund')], ['helper', tl('Helfer:in')]].filter(([g]) => !signedIn() || isAdmin() || ['kid', 'dog'].includes(g));
-  const seg = `<div class="segs" role="tablist">${segs.map(([g, l]) =>
-    `<button type="button" role="tab" aria-selected="${A.grp === g}" class="${A.grp === g ? 'on' : ''}" data-addgrp="${g}">${l}</button>`).join('')}</div>`;
+  if (!A.id) A.id = pbId(); // the photo of a new child or dog belongs to this id
+  // photo and colour of children and dogs: admins (as on the person pages)
+  const looks = kind => isAdmin() ? `<div class="looktop"><span class="photobox">${kind === 'dog' ? dogAv({ ...A, color: A.color || '#FFD166' }, 'xl') : avatarHtml({ name: A.name || '?', color: A.color || freeColor(), photo: A.photo }, 'xl')}<button type="button" class="cambtn" data-lookphoto="new|" aria-label="${tl('Foto hinzufügen')}">${svg('camera')}</button></span>
+      <button type="button" class="linkbtn strong" data-lookphoto="new|">${A.photo ? tl('Foto ändern') : tl('Foto hinzufügen')} · ${tl('freiwillig')}</button></div>
+    <div class="field"><label>${tl('Farbe')}${kind === 'dog' ? '' : ` <small class="muted">${tl('Gilt für Listen, Filter und Kalender')}</small>`}</label>${colorPicker('new', A.color || (kind === 'dog' ? '#FFD166' : freeColor()))}</div>` : '';
   if (A.grp === 'dog') {
-    return `${head(tl('Person hinzufügen'))}${seg}<p class="muted text">${tl('Mit einem Hund im Wir zeigt Djuu bei Orten und Terminen, ob Hunde erlaubt sind.')}</p>
+    return `${head(tl('Hund hinzufügen'))}<p class="muted text">${tl('Mit einem Hund im Wir zeigt Djuu bei Orten und Terminen, ob Hunde erlaubt sind.')}</p>
       <div class="field"><label for="addName">${tl('Name')} <small class="muted">${tl('freiwillig')}</small></label><input id="addName" maxlength="30" value="${esc(A.name)}"></div>
+      ${looks('dog')}
+      ${isAdmin() ? `<p class="note">${tl('Das Foto sehen nur Mitglieder der Familie.')}</p>` : ''}
       <div class="stick"><button type="button" class="btn big primary" data-addsave="dog">${tl('Speichern')}</button></div>`;
   }
   if (A.grp === 'kid') {
-    return `${head(tl('Person hinzufügen'))}${seg}<p class="muted text">${tl('Nur ein Eintrag für passende Vorschläge. Kinder haben keinen Zugang.')}</p>
+    return `${head(tl('Kind hinzufügen'))}<p class="muted text">${tl('Nur ein Eintrag für passende Vorschläge. Kinder haben keinen Zugang.')}</p>
       <div class="field"><label for="addName">${tl('Vorname oder Spitzname')}</label><input id="addName" maxlength="20" value="${esc(A.name)}"></div>
       ${birthHtml('new', A)}
+      <details class="fold" id="addMore"${A.more ? ' open' : ''}><summary>${tl('Mehr Angaben')} <small class="muted">${isAdmin() ? tl('Foto, Farbe, Größen, Kita') : tl('Größen, Kita')}</small></summary>
+        ${looks('kid')}
+        <div class="kidline"><div class="field"><label for="addSize">${tl('Kleidergröße')}</label><input id="addSize" maxlength="20" placeholder="104" value="${esc(A.size || '')}"></div>
+          <div class="field"><label for="addShoe">${tl('Schuhgröße')}</label><input id="addShoe" maxlength="20" placeholder="28" value="${esc(A.shoe || '')}"></div></div>
+        <div class="field"><label for="addSchool">${tl('Kita oder Schule')}</label><input id="addSchool" maxlength="60" placeholder="${tl('Kita oder Schule, Klasse')}" value="${esc(A.school || '')}"></div>
+        <p class="note">${tl('Vorsorge, Notfall-Infos und Kita-Schließtage trägst du danach auf der Seite des Kindes ein.')}</p></details>
       <div class="stick"><button type="button" class="btn big primary" data-addsave="kid">${tl('Speichern')}</button></div>`;
   }
   const helper = A.grp === 'helper', perms = A.perms || (A.perms = { ...DEFAULT_PERMS[A.grp] });
   const canInvite = signedIn() && isAdmin();
-  return `${head(tl('Person hinzufügen'))}${seg}
+  return `${head(canInvite ? (helper ? tl('Helfer:in einladen') : tl('Erwachsene:n einladen')) : tl('Person hinzufügen'))}
     <p class="muted text">${helper ? tl('Mit eingeschränktem Zugang, den du bestimmst.') : tl('Mit eigenem Zugang. Bearbeitet Einkauf, Besorgungen und Kalender mit.')}</p>
     <div class="field"><label>${helper ? tl('Wer ist das?') : tl('Wer ist das?')}</label>${chipRow(helper ? ROLES_HELPER : ROLES_FAMILY, A.role, 'data-addrole')}</div>
     ${canInvite ? `<div class="field"><label for="addName">${tl('Name')} <small class="muted">${tl('freiwillig')}</small></label><input id="addName" maxlength="30" value="${esc(A.name)}">
@@ -373,22 +381,25 @@ function personView(id) {
   const admin = isAdmin(), canEditAccess = admin && !a.admin, canEditName = self || (admin && !isFounder(a)); // the founder's own entry only by the founder
   const invited = a.at ? new Date(a.at).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) : '';
   const access = a.account ? tl('eigener Zugang') : tl('ohne eigenen Zugang');
-  return `${head(tl('{name} bearbeiten', { name: esc(a.name || tl('Person')) }), `${esc(a.grp === 'helper' ? tl('Helfer:in') : tl('Erwachsene:r'))} · ${access}`)}
+  const sum = a.admin ? tl('Admin, sieht und bearbeitet alles') : badgeOf(a)[0];
+  const permsHtml = `<div class="card perms">${AREAS.map(([k, l]) => `<div class="permrow"><span>${l}</span>${levelSelect(id, k, a.admin ? 'edit' : a.perms?.[k] || 'edit', !canEditAccess)}</div>`).join('')}</div>
+      <p class="note"><b>${tl('Ansehen')}</b>: ${tl('nur lesen')} · <b>${tl('Mitbearbeiten')}</b>: ${tl('hinzufügen, abhaken, ändern.')} ${a.grp === 'helper' ? tl('Von den Kindern sehen Helfer:innen nur Name und Alter.') : ''} ${tl('Meine Orte bleiben privat, bis man sie teilt.')}</p>`;
+  return `${head(canEditName ? tl('{name} bearbeiten', { name: esc(a.name || tl('Person')) }) : esc(a.name || tl('Person')), `${esc(a.grp === 'helper' ? tl('Helfer:in') : tl('Erwachsene:r'))} · ${access}`)}
     ${looksTop(a, 'adult', canEditName ? `<div class="field"><label for="pName">${tl('Vorname oder Spitzname')}</label><input id="pName" data-adult="${i}" data-k="name" maxlength="30" value="${esc(a.name || '')}"></div>` : '')}
-    <p class="note">${[invited && `${a.account ? tl('Eingeladen am') : tl('Eingetragen am')} ${invited}`, (admin || self) && emailOf(a.id), isFounder(a) && tl('Hat das Wir angelegt')].filter(Boolean).map(esc).join(' · ') || (a.admin ? tl('Admin dieses Wir') : '')}</p>
+    <p class="note">${[invited && `${a.account ? tl('Eingeladen am') : tl('Eingetragen am')} ${invited}`, (admin || self) && emailOf(a.id), isFounder(a) && tl('Hat das Wir angelegt')].filter(Boolean).map(esc).join(' · ') || (a.admin ? tl('Admin dieses Wir') : '')}${self && a.account ? ` <button type="button" class="linkbtn" data-wir="emailchange">${tl('E-Mail ändern')}</button>` : ''}</p>
     ${canEditName ? `
       <div class="field"><label>${tl('Rolle')} <small class="muted">${tl('Freiwillig')}</small></label>${chipRow(a.grp === 'helper' ? ROLES_HELPER : self ? ROLES_ME : ROLES_FAMILY, a.role, 'data-prole')}</div>
       <div class="field"><label for="pWork">${tl('Arbeitszeiten')} <small class="muted">${tl('Freiwillig')}</small></label><input id="pWork" data-adult="${i}" data-k="work" maxlength="60" placeholder="${tl('z. B. Mo–Fr 8–16')}" value="${esc(a.work || '')}"></div>` : ''}
-    <div class="sec"><h4>${tl('Zugang')}<small>${a.admin ? tl('Admins sehen und bearbeiten alles.') : admin ? `${tl('Du bestimmst als Admin, was')} ${esc(a.name || tl('diese Person'))} ${tl('sieht')}` : tl('Nur der Admin kann das ändern.')}</small></h4>
-      <div class="card perms">${AREAS.map(([k, l]) => `<div class="permrow"><span>${l}</span>${levelSelect(id, k, a.admin ? 'edit' : a.perms?.[k] || 'edit', !canEditAccess)}</div>`).join('')}</div>
-      <p class="note"><b>${tl('Ansehen')}</b>: ${tl('nur lesen')} · <b>${tl('Mitbearbeiten')}</b>: ${tl('hinzufügen, abhaken, ändern.')} ${a.grp === 'helper' ? tl('Von den Kindern sehen Helfer:innen nur Name und Alter.') : ''} ${tl('Meine Orte bleiben privat, bis man sie teilt.')}</p></div>
+    ${canEditAccess ? `<div class="sec"><h4>${tl('Zugang')}<small>${tl('Du bestimmst als Admin, was')} ${esc(a.name || tl('diese Person'))} ${tl('sieht')}</small></h4>${permsHtml}</div>`
+      : `<details class="fold"><summary>${tl('Zugang')} <small class="muted">${esc(sum)}</small></summary>
+        <p class="note">${a.admin ? tl('Admins sehen und bearbeiten alles.') : store.profile.adults.filter(x => x.admin).length > 1 ? tl('Nur die Admins können das ändern.') : tl('Nur der Admin kann das ändern.')}</p>${permsHtml}</details>`}
     ${canEditAccess ? toggleRow(`data-puntil="${id}"`, !!a.until, tl('Zugang befristet'), a.until ? `${tl('Endet am')} ${fmtUntil(a.until)}${expired(a) ? ` · ${tl('abgelaufen')}` : ''}` : tl('Endet automatisch an einem Tag deiner Wahl')) +
       (a.until ? `<div class="field"><input id="pUntil" data-puntildate="${id}" type="date" value="${esc(a.until)}" aria-label="${tl('Endet am')}"></div>` : '') : ''}
     ${admin && signedIn() && a.account && a.grp !== 'helper' && !self && !isFounder(a) ? toggleRow(`data-padmin="${id}"`, !!a.admin, tl('Zweiter Admin'), tl('Darf Personen einladen und den Zugang ändern')) : ''}
     ${signedIn() && a.account && !self && meAdult()?.grp === 'family' && !expired(meAdult()) ? `<button type="button" class="btn wide" data-syask="${id}">${svg('pin')}${tl('Fragen: Wo bist du?')}</button><p class="note">${tl('Die Person entscheidet selbst, ob sie ihren Standort einmal schickt. Er wird nach 24 Stunden gelöscht.')}</p>` : ''}
     ${self && isFounder(a) ? `<button type="button" class="btn wide" data-wir="founder">${svg('user')}${tl('Wir übergeben')}</button><p class="note">${tl('Du hast dieses Wir angelegt. Niemand sonst kann dich entfernen oder dir die Admin-Rechte nehmen.')}</p>` : ''}
     ${admin && !self && !isFounder(a) ? `<button type="button" class="btn wide danger" data-premove="${id}">${tl('Person entfernen')}</button>` : ''}
-    <div class="stick"><button type="button" class="btn big primary" data-looksave="1">${tl('Speichern')}</button></div>`;
+    ${canEditName ? `<div class="stick"><button type="button" class="btn big primary" data-looksave="1">${tl('Speichern')}</button></div>` : ''}`;
 }
 function kidView(k) {
   const i = store.profile.kids.indexOf(k), m = members().find(x => x.id === k.id);
@@ -1191,7 +1202,9 @@ document.addEventListener('click', e => {
   else if (d.addkidpage) { W.add = { grp: 'kid', role: '', perms: null, until: '', name: '' }; go({ type: 'wir', page: 'add' }); }
   else if (d.lookphoto) openLooksPhoto(d.lookphoto);
   else if (d.color) {
-    const [key, c] = d.color.split('|'), dog = dogs().find(y => y.id === key), x = key === 'me' ? ensureMe() : adultById(key) || kidById(key) || dog;
+    const [key, c] = d.color.split('|');
+    if (key === 'new') { if (isAdmin()) { keepAdd(); W.add.color = c; renderPanel(); } return; }
+    const dog = dogs().find(y => y.id === key), x = key === 'me' ? ensureMe() : adultById(key) || kidById(key) || dog;
     if (x && (key === 'me' || (dog ? isAdmin() : canEditLooks(x)))) { x.color = c; save(); renderPanel(); }
   }
   else if (d.looksave) saveLooksPage();
@@ -1236,9 +1249,11 @@ document.addEventListener('click', e => {
       A.name = name;
       if (!name) return toast(tl('Bitte gib einen Namen an.'));
       if (!A.ym) return toast(tl('Bitte mindestens das Geburtsjahr angeben.'));
-      store.profile.kids.push({ id: pbId(), name, ym: A.ym, d: A.d || '' }); save(); back(); return;
+      keepAdd();
+      const looks = isAdmin() ? { color: A.color || freeColor(), photo: A.photo || '' } : {};
+      store.profile.kids.push({ id: A.id || pbId(), name, ym: A.ym, d: A.d || '', size: A.size || '', shoe: A.shoe || '', school: A.school || '', ...looks }); save(); back(); return;
     }
-    if (d.addsave === 'dog') { store.profile.dogList.push({ id: pbId(), name }); save(); back(); return; }
+    if (d.addsave === 'dog') { store.profile.dogList.push({ id: A.id || pbId(), name, ...(isAdmin() ? { color: A.color || '', photo: A.photo || '' } : {}) }); save(); back(); return; }
     if (d.addsave === 'invite') return sendInvite();
     if (!name) return toast(tl('Bitte gib einen Namen an.'));
     store.profile.adults.push({ id: pbId(), name, work: '', role: A.role, grp: A.grp, perms: { ...A.perms }, until: A.grp === 'helper' ? A.until : '', at: Date.now() });
@@ -1294,6 +1309,11 @@ function openLooksPhoto(key) {
     return photoSheet({ title: tl('Foto des Wir'), hint: tl('Alle im Wir sehen es'), avatar: wirAvatar('md'), hasPhoto: !!store.wirPhoto,
       onPhoto: url => setWirLooks({ photo: url }), onRemove: () => setWirLooks({ photo: '' }) });
   }
+  if (kind === 'new') { // a child or dog on the add page, before it is saved
+    const A = W.add, dog = A.grp === 'dog';
+    return photoSheet({ title: tl('Foto hinzufügen'), hint: tl('Nur die Familie sieht es'), avatar: dog ? dogAv({ ...A, color: A.color || '#FFD166' }, 'md') : avatarHtml({ name: A.name || '?', color: A.color || freeColor(), photo: A.photo }, 'md'),
+      hasPhoto: !!A.photo, onPhoto: url => { keepAdd(); A.photo = url; renderPanel(); }, onRemove: () => { keepAdd(); A.photo = ''; renderPanel(); } });
+  }
   const x = kind === 'me' ? ensureMe() : kind === 'dog' ? dogs().find(y => y.id === id) : adultById(id) || kidById(id);
   if (!x) return;
   const name = kind === 'dog' ? dogName(x) : x.name || '';
@@ -1311,6 +1331,14 @@ async function setWirLooks(body) {
   save(); renderPanel();
 }
 
+// the add page: what was typed so far, kept when the page is drawn again
+function keepAdd() {
+  const A = W.add, v = s => $(s) ? $(s).value.trim() : undefined;
+  for (const [k, s] of [['name', '#addName'], ['size', '#addSize'], ['shoe', '#addShoe'], ['school', '#addSchool']]) { const x = v(s); if (x !== undefined) A[k] = x; }
+  if ($('#addMore')) A.more = $('#addMore').open;
+}
+// the first colour nobody in the Wir has yet (as members() would give a person without one)
+const freeColor = () => { const used = new Set(members().map(m => m.color)); return MEMBER_COLORS.find(c => !used.has(c)) || MEMBER_COLORS[0]; };
 // the person using this phone: created on the first step if there is none yet
 function ensureMe() {
   let me = meAdult();
@@ -1347,7 +1375,7 @@ document.addEventListener('change', e => {
   else if (d.pldef) W.place.def = el.checked;
   else if (d.birth) {
     const [key, part] = d.birth.split('|'), k = key === 'new' ? W.add : store.profile.kids[+key];
-    if (key === 'new') W.add.name = $('#addName')?.value.trim() || W.add.name;
+    if (key === 'new') keepAdd();
     if (k && setBirth(k, part, el.value) && key !== 'new') { save(); renderTop(); }
     renderPanel();
   }
