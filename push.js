@@ -13,7 +13,7 @@
 
 (() => {
   const BASE = (window.DJUU_API || '').replace(/\/$/, '');
-  const TOPICS = ['cal', 'pickup', 'lists', 'wish'];
+  const TOPICS = ['cal', 'pickup', 'lists', 'wish', 'ask'];
   const ua = navigator.userAgent || '';
   const ios = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const standalone = () => (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;

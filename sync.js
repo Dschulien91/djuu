@@ -52,7 +52,7 @@ const SPECS = {
     // group, admin, access and e-mail are not in here: only the admin changes them, through /api/djuu/member.
     // Photo and colour only where this phone may change them (the server refuses the whole change otherwise).
     payload: x => {
-      const p = { name: (x.name || '').slice(0, 30) || (x._kind === 'kid' ? tl('Kind') : x._kind === 'dog' ? '' : tl('Erwachsene*r')), kind: x._kind, birth_ym: x.ym || '', birth_day: (String(x.ym || '').length === 7 && +x.d) || 0, birth_approx: !!x.approx, school: x.school || '', size: x.size || '', shoe: x.shoe || '', work: x.work || '', role: x.role || '' };
+      const p = { name: (x.name || '').slice(0, 30) || (x._kind === 'kid' ? tl('Kind') : x._kind === 'dog' ? '' : tl('Erwachsene*r')), kind: x._kind, ...(x._kind === 'adult' ? { phone: String(x.phone || '').trim().slice(0, 40) } : {}), birth_ym: x.ym || '', birth_day: (String(x.ym || '').length === 7 && +x.d) || 0, birth_approx: !!x.approx, school: x.school || '', size: x.size || '', shoe: x.shoe || '', work: x.work || '', role: x.role || '' };
       // only values the server takes: #RRGGBB and data:image/...;base64 (anything else is sent as empty)
       if (typeof canEditLooks !== 'function' || canEditLooks(x)) Object.assign(p, { color: /^#[0-9a-f]{6}$/i.test(x.color || '') ? x.color : '', photo: safePhoto(x.photo) });
       if (x._kind === 'kid') p.checkups = checkupsOf(x.checkups); // Vorsorge (never sent to or by helpers: they get no children's records)
@@ -62,7 +62,7 @@ const SPECS = {
     setAll(rs) {
       const kid = r => ({ id: r.id, name: r.name, ym: r.birth_ym, d: r.birth_day ? String(r.birth_day) : '', approx: !!r.birth_approx, school: r.school, size: r.size, shoe: r.shoe, color: r.color || '', photo: r.photo || '', checkups: checkupsOf(r.checkups), uConsentAt: r.checkups_consent_at || '', uConsentBy: r.checkups_consent_by || '' });
       const lvl = v => v || 'edit';
-      store.profile.adults = rs.filter(r => r.kind === 'adult').map(r => ({ id: r.id, name: r.name, work: r.work, role: r.role || '', color: r.color || '', photo: r.photo || '', account: !!r.user, user: r.user || '', grp: r.grp || 'family', admin: !!r.is_admin,
+      store.profile.adults = rs.filter(r => r.kind === 'adult').map(r => ({ id: r.id, name: r.name, work: r.work, role: r.role || '', phone: r.phone || '', color: r.color || '', photo: r.photo || '', account: !!r.user, user: r.user || '', grp: r.grp || 'family', admin: !!r.is_admin,
         perms: { shop: lvl(r.perm_shop), errands: lvl(r.perm_errands), cal: lvl(r.perm_cal), saved: lvl(r.perm_saved), care: careLevel(r) }, until: r.access_until ? String(r.access_until).slice(0, 10) : '', email: r.email || '', at: when(r.created) }));
       store.profile.kids = rs.filter(r => r.kind === 'kid').map(kid).concat(store.profile.kids.filter(k => k.remote)); // helpers: ages from helperKids()
       store.profile.dogList = rs.filter(r => r.kind === 'dog').map(r => ({ id: r.id, name: r.name || '', photo: r.photo || '', color: r.color || '' })); // helpers get none
@@ -143,10 +143,10 @@ const SPECS = {
   places: {
     filter: '',
     local: () => (store.places || []).filter(x => x.mine !== false), key: x => x.id, newId: x => x.id,
-    payload: x => ({ owner: auth.userId, family: x.shared ? auth.family : '', name: (x.name || '').slice(0, 40), plz: x.plz || '', address: (x.address || '').slice(0, 120), lat: x.lat || 0, lon: x.lon || 0, shared: !!x.shared, is_default: !!x.def }),
+    payload: x => ({ owner: auth.userId, family: x.shared ? auth.family : '', name: (x.name || '').slice(0, 40), plz: x.plz || '', address: (x.address || '').slice(0, 120), lat: x.lat || 0, lon: x.lon || 0, shared: !!x.shared, helpers: !!x.shared && !!x.helpers, is_default: !!x.def }),
     setAll(rs) {
       const byUser = u => store.profile.adults.find(a => a.user && a.user === u)?.name || '';
-      store.places = rs.map(r => { const mine = r.owner === auth.userId; return { id: r.id, name: r.name, plz: r.plz, address: r.address, lat: r.lat, lon: r.lon, shared: r.shared, def: mine && r.is_default, mine, byName: mine ? '' : byUser(r.owner) }; });
+      store.places = rs.map(r => { const mine = r.owner === auth.userId; return { id: r.id, name: r.name, plz: r.plz, address: r.address, lat: r.lat, lon: r.lon, shared: r.shared, helpers: !!r.helpers, def: mine && r.is_default, mine, byName: mine ? '' : byUser(r.owner) }; });
     },
   },
   shop_memory: {
@@ -847,7 +847,7 @@ async function loadPings() {
 }
 const nameOf = id => memberById(id)?.name || tl('Jemand');
 async function askWhere(memberId) {
-  try { await api('POST', '/api/collections/pings/records', { family: auth.family, from: auth.member, to: memberId }); toast(`${tl('Gefragt.')} ${nameOf(memberId)} ${tl('sieht die Frage beim nächsten Öffnen von Djuu.')}`); }
+  try { await api('POST', '/api/collections/pings/records', { family: auth.family, from: auth.member, to: memberId }); toast(tl('Gefragt. {name} sieht die Frage in Djuu, mit eingeschalteten Mitteilungen auch sofort.', { name: nameOf(memberId) })); }
   catch (e) { toast(tl('Das hat nicht geklappt. Bitte mit Netz noch einmal versuchen.')); }
 }
 function answerPing(id, share) {

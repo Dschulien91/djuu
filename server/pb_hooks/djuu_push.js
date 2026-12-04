@@ -2,7 +2,7 @@
 // enqueue(), the alarm scan for the family calendar, the texts for Bringen/Abholen changes, Hamburg time.
 // Loaded with require(). Nothing here sends anything itself: the sender container fetches due messages (see server/push/).
 
-const TOPICS = ["cal", "pickup", "lists", "wish"];
+const TOPICS = ["cal", "pickup", "lists", "wish", "ask"];
 const ALARM_MS = Object.fromEntries(Object.entries(require(`${__hooks}/djuu_utils.js`).ALARMS).map(([k, m]) => [k, m * 60e3]));
 const pad = (n) => String(n).padStart(2, "0");
 const isYmd = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ""));
@@ -271,4 +271,21 @@ function pickupChange(app, before, after, actor) {
   return n;
 }
 
-module.exports = { TOPICS, enqueue, scanAlarms, candidateIds, pickupChange, entryOf, hamburgMs, hamburgYmd, offsetMin, addDays, dayText, pbTime };
+// ---------- "Wo bist du?" (pings) ----------
+// the question goes to the person asked, the answer back to the person who asked (topic "ask", off until switched on)
+function pingPush(app, r, answered) {
+  const member = (id) => { try { return app.findRecordById("members", id); } catch (e) { return null; } };
+  const from = member(r.getString("from")), to = member(r.getString("to"));
+  if (!from || !to) return 0;
+  if (!answered) {
+    const n = from.getString("name") || "Jemand";
+    return enqueue(app, { user: to.getString("user"), topic: "ask", url: "./", key: `ping:${r.id}:ask`,
+      texts: { de: [`${n} fragt: Wo bist du?`, "Du entscheidest, ob du deinen Standort einmal schickst."], en: [`${n} asks: Where are you?`, "You decide whether to send your location once."] } });
+  }
+  const n = to.getString("name") || "Jemand", sent = r.getFloat("lat") !== 0 || r.getFloat("lon") !== 0;
+  return enqueue(app, { user: from.getString("user"), topic: "ask", url: "./", key: `ping:${r.id}:answer`,
+    texts: sent ? { de: [`${n} hat den Standort geschickt.`, "Er ist 24 Stunden in Djuu zu sehen."], en: [`${n} sent their location.`, "You can see it in Djuu for 24 hours."] }
+      : { de: [`${n} möchte den Standort gerade nicht senden.`, ""], en: [`${n} would rather not send their location right now.`, ""] } });
+}
+
+module.exports = { TOPICS, enqueue, pingPush, scanAlarms, candidateIds, pickupChange, entryOf, hamburgMs, hamburgYmd, offsetMin, addDays, dayText, pbTime };

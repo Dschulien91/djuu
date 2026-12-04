@@ -24,7 +24,7 @@ routerAdd("POST", "/api/djuu/family", (e) => {
       u.makeAccount(me, { grp: "family", role: body.role, admin: true, perms: u.FULL, email: e.auth.email() });
       tx.save(me);
       u.linkUser(tx, e.auth.id, me.id);
-      fam.set("founder", me.id); // nobody can remove the founder or take away their admin role (see /member, /remove, /founder)
+      fam.set("founder", me.id); // shown as "Hat das Wir angelegt"; all admins are equal (see /member, /remove)
       tx.save(fam);
       const mem = new Record(tx.findCollectionByNameOrId("shop_memory"));
       mem.set("family", fam.id); mem.set("history", {}); mem.set("learned", {}); mem.set("rank", {}); mem.set("trips", 0);
@@ -50,6 +50,7 @@ routerAdd("POST", "/api/djuu/invite", (e) => {
     const inv = new Record(e.app.findCollectionByNameOrId("invites"));
     inv.set("family", me.get("family")); inv.set("token_hash", $security.sha256(token)); inv.set("created_by", me.id);
     inv.set("grp", grp); inv.set("role", String(body.role || "").slice(0, 30)); inv.set("perms", u.cleanPerms(body.perms, grp));
+    if (inv.collection().fields.getByName("admin")) inv.set("admin", grp === "family" && body.admin === true);
     if (inv.collection().fields.getByName("name")) inv.set("name", String(body.name || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 30));
     if (body.until) {
       inv.set("access_until", u.endOfDay(body.until));
@@ -73,7 +74,7 @@ routerAdd("GET", "/api/djuu/invites", (e) => {
     const list = e.app.findRecordsByFilter("invites", "family = {:f} && used = '' && expires > {:now}", "-created", 50, 0, { f: me.getString("family"), now: new DateTime().string() });
     e.response.header().set("Cache-Control", "no-store");
     return e.json(200, { ok: true, invites: list.map((r) => ({ id: r.id, group: r.getString("grp") || "family", role: r.getString("role"), name: r.getString("name"),
-      expires: iso(r, "expires"), created: iso(r, "created"), until: iso(r, "access_until") })) });
+      admin: r.getBool("admin"), expires: iso(r, "expires"), created: iso(r, "created"), until: iso(r, "access_until") })) });
   });
 }, $apis.requireAuth());
 
@@ -112,8 +113,8 @@ routerAdd("POST", "/api/djuu/join", (e) => {
       if (inv.getString("access_until") && inv.getDateTime("access_until").before(new DateTime())) throw u.fail(400, "invite_expired", "Diese Einladung ist abgelaufen. Bitte um eine neue.");
       const me = new Record(tx.findCollectionByNameOrId("members"));
       me.set("family", inv.get("family")); me.set("user", e.auth.id); me.set("name", myName); me.set("kind", "adult");
-      const grp = inv.getString("grp") || "family";
-      u.makeAccount(me, { grp, role: body.role || inv.getString("role"), admin: false, perms: u.cleanPerms(u.parseJson(inv.getString("perms")), grp), email: e.auth.email() });
+      const grp = inv.getString("grp") || "family", admin = grp === "family" && inv.getBool("admin"); // an admin always has full access
+      u.makeAccount(me, { grp, role: body.role || inv.getString("role"), admin, perms: admin ? u.FULL : u.cleanPerms(u.parseJson(inv.getString("perms")), grp), email: e.auth.email() });
       if (inv.getString("access_until")) me.set("access_until", inv.get("access_until"));
       tx.save(me);
       u.linkUser(tx, e.auth.id, me.id);
@@ -177,7 +178,8 @@ cronAdd("djuu_invite_cleanup", "41 3 * * *", () => {
   $app.db().newQuery("DELETE FROM invites WHERE expires < {:t} OR (used != '' AND used < {:t})").bind({ t: new DateTime().addDate(0, 0, -1).string() }).execute();
 });
 
-// The admin changes a person's group, role, access, end date or admin flag. There is always at least one admin.
+// An admin changes a person's group, role, access, end date or admin flag. There is always at least one admin.
+// Admins are equal: another admin's record is changed by nobody; an admin can step down themselves while another admin remains.
 routerAdd("POST", "/api/djuu/member", (e) => {
   const u = require(`${__hooks}/djuu_utils.js`);
   return u.handle(e, () => {
@@ -188,8 +190,7 @@ routerAdd("POST", "/api/djuu/member", (e) => {
     try { m = e.app.findRecordById("members", String(body.id || "")); } catch (err) { throw u.fail(404, "member_not_found", "Person nicht gefunden."); }
     if (m.getString("family") !== me.getString("family")) throw u.fail(404, "member_not_found", "Person nicht gefunden.");
     if (m.getString("kind") !== "adult") throw u.fail(400, "kid_no_access", "Kinder haben keinen Zugang.");
-    // the founder's own record (group, role, access, admin) is changed by the founder only
-    if (m.id !== me.id && u.founderOf(e.app, m.getString("family")) === m.id) throw u.fail(400, "founder", "Die Person, die das Wir angelegt hat, bleibt Admin. Sie kann das Wir zuerst übergeben.");
+    if (m.id !== me.id && m.getBool("is_admin")) throw u.fail(400, "admin_equal", "Admins sind gleichberechtigt. Admin-Rechte abgeben kann nur die Person selbst.");
     const grp = body.grp === "family" || body.grp === "helper" ? body.grp : m.getString("grp");
     const admin = body.admin !== undefined ? !!body.admin : m.getBool("is_admin");
     if (admin && grp === "helper") throw u.fail(400, "admin_not_helper", "Ein Admin gehört immer zur Familie.");
@@ -198,7 +199,6 @@ routerAdd("POST", "/api/djuu/member", (e) => {
       const admins = e.app.findRecordsByFilter("members", "family = {:f} && is_admin = true", "", 0, 0, { f: m.getString("family") });
       if (admins.length < 2) throw u.fail(400, "last_admin", "Es muss immer mindestens einen Admin geben.");
     }
-    if (!admin && m.getBool("is_admin") && u.founderOf(e.app, m.getString("family")) === m.id) throw u.fail(400, "founder", "Die Person, die das Wir angelegt hat, bleibt Admin. Sie kann das Wir zuerst übergeben.");
     const newGroup = grp !== m.getString("grp");
     m.set("grp", grp);
     if (body.role != null) m.set("role", String(body.role).slice(0, 30));
@@ -217,7 +217,7 @@ routerAdd("POST", "/api/djuu/member", (e) => {
   });
 }, $apis.requireAuth());
 
-// The admin removes a person from the Wir. Their account stays, without a Wir.
+// An admin removes a person from the Wir. Their account stays, without a Wir. Another admin is never removed (they leave themselves).
 routerAdd("POST", "/api/djuu/remove", (e) => {
   const u = require(`${__hooks}/djuu_utils.js`);
   return u.handle(e, () => {
@@ -228,7 +228,7 @@ routerAdd("POST", "/api/djuu/remove", (e) => {
     let m;
     try { m = e.app.findRecordById("members", id); } catch (err) { throw u.fail(404, "member_not_found", "Person nicht gefunden."); }
     if (m.getString("family") !== me.getString("family")) throw u.fail(404, "member_not_found", "Person nicht gefunden.");
-    if (u.founderOf(e.app, m.getString("family")) === m.id) throw u.fail(400, "founder", "Die Person, die das Wir angelegt hat, kann nicht entfernt werden.");
+    if (m.getBool("is_admin")) throw u.fail(400, "admin_equal", "Admins sind gleichberechtigt. Ein Admin kann das Wir nur selbst verlassen.");
     u.inTx(e.app, (tx) => u.leaveWir(tx, m)); // their own calendar address goes with the record
     return e.json(200, { ok: true });
   });
@@ -311,7 +311,7 @@ routerAdd("GET", "/api/djuu/invite-info/{token}", (e) => {
     try { inviter = e.app.findRecordById("members", inv.getString("created_by")).getString("name"); } catch (err) { /* gone */ }
     const people = e.app.findRecordsByFilter("members", "family = {:f}", "created", 12, 0, { f: inv.getString("family") }).map((m) => m.getString("name").slice(0, 1).toUpperCase());
     e.response.header().set("Cache-Control", "no-store");
-    return e.json(200, { inviter, grp: inv.getString("grp") || "family", people });
+    return e.json(200, { inviter, grp: inv.getString("grp") || "family", admin: inv.getBool("admin"), people });
   });
 });
 
@@ -397,6 +397,10 @@ onRecordAfterUpdateSuccess((e) => {
   }
   e.next();
 }, "users");
+
+// The phone number of a person (members.phone): adults only, one line without control characters (djuu_utils.js cleanPhone).
+onRecordCreateRequest((e) => { require(`${__hooks}/djuu_utils.js`).cleanPhone(e.record); return e.next(); }, "members");
+onRecordUpdateRequest((e) => { require(`${__hooks}/djuu_utils.js`).cleanPhone(e.record); return e.next(); }, "members");
 
 // Consent to the terms on sign-up: the app sends the version, the server notes the time itself.
 onRecordCreateRequest((e) => {

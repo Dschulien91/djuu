@@ -289,7 +289,7 @@ function invitesHtml() {
   const day = t => { const d = new Date(String(t || '').replace(' ', 'T')); return isNaN(d) ? '' : d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }); };
   return `<div class="sec"><h4>${tl('Eingeladen')}<small>${tl('Noch nicht beigetreten')}</small></h4><ol class="card plist">${list.map(i => {
     const grp = i.group === 'helper' ? tl('Helfer:in') : tl('Erwachsene:r'), title = i.name || (i.role ? tl(i.role) : grp);
-    const sub = [title !== grp ? grp : '', i.role && i.name ? tl(i.role) : '', i.until && day(i.until) ? tl('Zugang bis {date}', { date: day(i.until) }) : '',
+    const sub = [title !== grp ? grp : '', i.admin ? tl('Admin') : '', i.role && i.name ? tl(i.role) : '', i.until && day(i.until) ? tl('Zugang bis {date}', { date: day(i.until) }) : '',
       day(i.created) && tl('eingeladen am {date}', { date: day(i.created) }), day(i.expires) && tl('Link gilt bis {date}', { date: day(i.expires) })].filter(Boolean).join(' · ');
     return `<li class="invrow"><span class="navic">${svg('link')}</span><span class="navtx"><b>${esc(title)}</b><small>${esc(sub)}</small></span><button type="button" class="linkbtn" data-invrevoke="${esc(i.id)}"${W.busy ? ' disabled' : ''}>${tl('Link zurückziehen')}</button></li>`;
   }).join('')}</ol></div>`;
@@ -363,11 +363,11 @@ function addPersonView() {
     ${canInvite ? `<div class="field"><label for="addName">${tl('Name')} <small class="muted">${tl('freiwillig')}</small></label><input id="addName" maxlength="30" value="${esc(A.name)}">
       <p class="note">${tl('Nur damit du die Einladung unter Personen wiederfindest. Beim Beitreten gibt die Person ihren Namen selbst an.')}</p></div>`
       : `<div class="field"><label for="addName">${tl('Name')}</label><input id="addName" maxlength="30" value="${esc(A.name)}"></div>`}
-    <div class="field"><label>${tl('Was darf er oder sie sehen?')}</label>
-      <div class="card perms">${AREAS.map(([k, l]) => `<div class="permrow"><span>${l}</span>${levelSelect('new', k, perms[k])}</div>`).join('')}</div></div>
+    ${A.admin && !helper ? '' : `<div class="field"><label>${tl('Was darf er oder sie sehen?')}</label>
+      <div class="card perms">${AREAS.map(([k, l]) => `<div class="permrow"><span>${l}</span>${levelSelect('new', k, perms[k])}</div>`).join('')}</div></div>`}
     ${helper ? toggleRow('data-adduntil="1"', !!A.until, tl('Zugang befristet'), A.until ? `${tl('Endet am')} ${fmtUntil(A.until)}` : tl('Endet automatisch an einem Tag deiner Wahl')) +
       (A.until ? `<div class="field"><input id="addUntil" type="date" value="${esc(A.until)}" min="${ymd(today0())}" aria-label="${tl('Endet am')}"></div>` : '') : ''}
-    ${!helper && canInvite ? toggleRow('data-addadmin="1"', !!A.admin, tl('Auch Admin'), tl('Darf Personen einladen und den Zugang ändern')) + (A.admin ? `<p class="note">${tl('Das schaltest du ein, sobald die Person beigetreten ist: unter Personen bei ihrem Namen, „Zweiter Admin“.')}</p>` : '') : ''}
+    ${!helper && canInvite ? toggleRow('data-addadmin="1"', !!A.admin, tl('Auch Admin'), tl('Gleiche Rechte wie du: Personen einladen und den Zugang ändern')) + (A.admin ? `<p class="note">${tl('Ein Admin sieht und bearbeitet alles. Admins sind gleichberechtigt: Niemand kann einem Admin die Rechte nehmen.')}</p>` : '') : ''}
     <p class="note center">${helper ? tl('Von den Kindern sieht er oder sie nur Name und Alter, Notfall-Infos nur mit Freigabe. Meine Orte bleiben privat. Jederzeit änderbar.') : tl('Meine Orte bleiben privat, bis man sie teilt. Jederzeit änderbar.')}</p>
     ${canInvite ? '' : hint(tl('Einladen geht mit einem Konto (Wir › Konto). Bis dahin trägst du die Person hier nur ein.'))}
     <div class="stick"><button type="button" class="btn big primary" data-addsave="${canInvite ? 'invite' : 'local'}"${W.busy ? ' disabled' : ''}>${canInvite ? svg('link') + tl('Einladung senden') : tl('Hinzufügen')}</button></div>`;
@@ -379,7 +379,9 @@ function personView(id) {
   const a = adultById(id);
   if (!a) return `${head(tl('Person'))}<div class="empty"><b>${tl('Diese Person gibt es nicht mehr.')}</b></div>`;
   const m = members().find(x => x.id === id), i = store.profile.adults.indexOf(a), self = id === meId();
-  const admin = isAdmin(), canEditAccess = admin && !a.admin, canEditName = self || (admin && !isFounder(a)); // the founder's own entry only by the founder
+  // admins are equal: another admin's entry is changed by nobody, only by that admin
+  const admin = isAdmin(), canEditAccess = admin && !a.admin, canEditName = self || (admin && !a.admin);
+  const otherAdmins = store.profile.adults.filter(x => x.admin && x.account && x.id !== id).length;
   const invited = a.at ? new Date(a.at).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) : '';
   const access = a.account ? tl('eigener Zugang') : tl('ohne eigenen Zugang');
   const sum = a.admin ? tl('Admin, sieht und bearbeitet alles') : badgeOf(a)?.[0] || tl('Überall sehen und ändern');
@@ -388,7 +390,10 @@ function personView(id) {
   return `${head(canEditName ? tl('{name} bearbeiten', { name: esc(a.name || tl('Person')) }) : esc(a.name || tl('Person')), `${esc(a.grp === 'helper' ? tl('Helfer:in') : tl('Erwachsene:r'))} · ${access}`)}
     ${looksTop(a, 'adult', canEditName ? `<div class="field"><label for="pName">${tl('Vorname oder Spitzname')}</label><input id="pName" data-adult="${i}" data-k="name" maxlength="30" value="${esc(a.name || '')}"></div>` : '')}
     <p class="note">${[invited && `${a.account ? tl('Eingeladen am') : tl('Eingetragen am')} ${invited}`, (admin || self) && emailOf(a.id), isFounder(a) && tl('Hat das Wir angelegt')].filter(Boolean).map(esc).join(' · ') || (a.admin ? tl('Admin dieses Wir') : '')}${self && a.account ? ` <button type="button" class="linkbtn" data-wir="emailchange">${tl('E-Mail ändern')}</button>` : ''}</p>
+    ${!canEditName && a.phone ? `<p class="ptel"><a class="tel" href="tel:${esc(telOf(a.phone))}">${svg('phone')}${esc(a.phone)}</a></p>` : ''}
     ${canEditName ? `
+      <div class="field"><label for="pPhone">${tl('Telefon')} <small class="muted">${tl('Freiwillig')}</small></label><input id="pPhone" data-adult="${i}" data-k="phone" type="tel" inputmode="tel" autocomplete="${self ? 'tel' : 'off'}" maxlength="40" value="${esc(a.phone || '')}">
+        <p class="note">${tl('Alle im Wir sehen die Nummer, auch Helfer:innen.')}</p></div>
       <div class="field"><label>${tl('Rolle')} <small class="muted">${tl('Freiwillig')}</small></label>${roleSelect(a.grp === 'helper' ? ROLES_HELPER : self ? ROLES_ME : ROLES_FAMILY, a.role, 'data-prole', tl('Rolle'))}</div>
       <div class="field"><label for="pWork">${tl('Arbeitszeiten')} <small class="muted">${tl('Freiwillig')}</small></label><input id="pWork" data-adult="${i}" data-k="work" maxlength="60" placeholder="${tl('z. B. Mo–Fr 8–16')}" value="${esc(a.work || '')}"></div>` : ''}
     ${canEditAccess ? `<div class="sec"><h4>${tl('Zugang')}<small>${tl('Du bestimmst als Admin, was')} ${esc(a.name || tl('diese Person'))} ${tl('sieht')}</small></h4>${permsHtml}</div>`
@@ -396,10 +401,11 @@ function personView(id) {
         <p class="note">${a.admin ? tl('Admins sehen und bearbeiten alles.') : store.profile.adults.filter(x => x.admin).length > 1 ? tl('Nur die Admins können das ändern.') : tl('Nur der Admin kann das ändern.')}</p>${permsHtml}</details>`}
     ${canEditAccess ? toggleRow(`data-puntil="${id}"`, !!a.until, tl('Zugang befristet'), a.until ? `${tl('Endet am')} ${fmtUntil(a.until)}${expired(a) ? ` · ${tl('abgelaufen')}` : ''}` : tl('Endet automatisch an einem Tag deiner Wahl')) +
       (a.until ? `<div class="field"><input id="pUntil" data-puntildate="${id}" type="date" value="${esc(a.until)}" aria-label="${tl('Endet am')}"></div>` : '') : ''}
-    ${admin && signedIn() && a.account && a.grp !== 'helper' && !self && !isFounder(a) ? toggleRow(`data-padmin="${id}"`, !!a.admin, tl('Zweiter Admin'), tl('Darf Personen einladen und den Zugang ändern')) : ''}
-    ${signedIn() && a.account && !self && meAdult()?.grp === 'family' && !expired(meAdult()) ? `<button type="button" class="btn wide" data-syask="${id}">${svg('pin')}${tl('Fragen: Wo bist du?')}</button><p class="note">${tl('Die Person entscheidet selbst, ob sie ihren Standort einmal schickt. Er wird nach 24 Stunden gelöscht.')}</p>` : ''}
-    ${self && isFounder(a) ? `<button type="button" class="btn wide" data-wir="founder">${svg('user')}${tl('Wir übergeben')}</button><p class="note">${tl('Du hast dieses Wir angelegt. Niemand sonst kann dich entfernen oder dir die Admin-Rechte nehmen.')}</p>` : ''}
-    ${admin && !self && !isFounder(a) ? `<button type="button" class="btn wide danger" data-premove="${id}">${tl('Person entfernen')}</button>` : ''}
+    ${admin && signedIn() && a.account && a.grp !== 'helper' && !self && !a.admin ? toggleRow(`data-padmin="${id}"`, false, tl('Admin'), tl('Gleiche Rechte wie du: Personen einladen und den Zugang ändern')) : ''}
+    ${admin && a.admin && !self ? `<p class="note">${tl('Admins sind gleichberechtigt. Niemand kann {name} entfernen oder die Admin-Rechte nehmen, nur {name} selbst kann sie abgeben.', { name: esc(a.name || tl('diese Person')) })}</p>` : ''}
+    ${self && a.admin && signedIn() ? (otherAdmins ? toggleRow(`data-padmin="${id}"`, true, tl('Admin'), tl('Ausschalten gibt deine Admin-Rechte ab')) : '') + `<p class="note">${tl('Als Admin kann dich niemand entfernen oder dir die Admin-Rechte nehmen.')}${otherAdmins ? '' : ` ${tl('Abgeben geht, sobald es einen zweiten Admin gibt.')}`}</p>` : ''}
+    ${signedIn() && a.account && !self && meAdult()?.grp === 'family' && !expired(meAdult()) ? `<button type="button" class="btn wide" data-syask="${id}">${svg('pin')}${tl('Wo bist du?')}</button><p class="note">${tl('{name} bekommt die Frage und entscheidet selbst, ob der Standort einmal geschickt wird. Er wird nach 24 Stunden gelöscht.', { name: esc(a.name || tl('Die Person')) })}</p>` : ''}
+    ${admin && !self && !a.admin ? `<button type="button" class="btn wide danger" data-premove="${id}">${tl('Person entfernen')}</button>` : ''}
     ${canEditName ? `<div class="stick"><button type="button" class="btn big primary" data-looksave="1">${tl('Speichern')}</button></div>` : ''}`;
 }
 function kidView(k) {
@@ -441,13 +447,13 @@ function placesView() {
   const mine = store.places.filter(p => p.mine !== false), others = store.places.filter(p => p.mine === false);
   const card = p => `<li class="placerow"><span class="navic">${svg(placeIcon(p.name))}</span><span class="navtx"><b>${esc(tl(p.name))}</b>
       <small>${tl('PLZ')} ${esc(p.plz || '–')}${plzName(p.plz) ? ' · ' + esc(plzName(p.plz)) : ''}${p.mine === false && p.byName ? ` · ${tl('von')} ${esc(p.byName)}` : ''}</small>
-      <span class="pills">${p.def ? `<span class="pill">${tl('Standard für Suchen')}</span>` : ''}${p.mine === false ? '' : p.shared ? `<span class="pill green">${tl('Mit Familie geteilt')}</span>` : `<span class="pill grey">${tl('Nur du')}</span>`}</span></span>
+      <span class="pills">${p.def ? `<span class="pill">${tl('Standard für Suchen')}</span>` : ''}${p.mine === false ? '' : p.shared ? `<span class="pill green">${p.helpers ? tl('Alle im Wir sehen ihn') : tl('Mit Familie geteilt')}</span>` : `<span class="pill grey">${tl('Nur du')}</span>`}</span></span>
       ${p.mine === false ? '' : `<button type="button" class="round sm" data-placeedit="${p.id}" aria-label="${tl('Bearbeiten')}">${svg('edit')}</button>`}</li>`;
   return `${head(tl('Meine Orte'), tl('Damit findest du Termine und Kurse in der Nähe'))}
     ${mine.length ? `<ol class="card plist">${mine.map(card).join('')}</ol>` : ''}
     ${mine.length < 10 ? `<button type="button" class="linkbtn plus" data-placeedit="new">${svg('plus')}${tl('Ort hinzufügen')}</button>` : `<p class="note">${tl('Mehr als 10 Orte werden schnell unübersichtlich.')}</p>`}
     ${others.length ? `<div class="sec"><h4>${tl('Von der Familie geteilt')}</h4><ol class="card plist">${others.map(card).join('')}</ol></div>` : ''}
-    <p class="note">${tl('Wir speichern nur die Postleitzahl. Eine genaue Adresse ist freiwillig. Orte sind privat, bis du sie mit der Familie teilst.')}</p>`;
+    <p class="note">${tl('Wir speichern nur die Postleitzahl. Eine genaue Adresse ist freiwillig. Orte sind privat, bis du sie teilst.')}</p>`;
 }
 function placeEditView() {
   const P = W.place;
@@ -461,9 +467,17 @@ function placeEditView() {
     ${P.showAddr || P.address ? `<div class="field"><label for="plAddr">${tl('Genaue Adresse (freiwillig)')}</label><input id="plAddr" maxlength="120" value="${esc(P.address)}" autocomplete="street-address"></div>`
       : `<button type="button" class="linkbtn" data-plshowaddr="1">${tl('Genaue Adresse (freiwillig)')}</button>`}
     <button type="button" class="linkbtn plus" data-plgps="1">${svg('locate')}${tl('Aktuellen Standort verwenden')}</button>
-    ${toggleRow('data-plshared="1"', P.shared, tl('Mit Familie teilen'), signedIn() ? (others.length ? `${others.map(esc).join(tl(' und '))} ${tl('sehen diesen Ort')}` : tl('Alle aus der Familie sehen diesen Ort')) : tl('Wirkt, sobald ihr ein gemeinsames Konto habt'))}
+    <div class="field"><label for="plShare">${tl('Wer sieht diesen Ort?')}</label><select id="plShare" data-plshare="1">${[['me', tl('Nur ich')], ['family', tl('Die Familie')], ['all', tl('Alle im Wir, auch Helfer:innen')]].map(([v, l]) => `<option value="${v}"${(P.shared ? (P.helpers ? 'all' : 'family') : 'me') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
+      <p class="note">${!signedIn() ? tl('Wirkt, sobald ihr ein gemeinsames Konto habt') : P.shared && P.helpers ? tl('Gut für Kita oder Zuhause, z. B. für Babysitter:in oder Großeltern.') : P.shared ? (others.length ? `${others.map(esc).join(tl(' und '))} ${tl('sehen diesen Ort')}` : tl('Alle aus der Familie sehen diesen Ort')) : tl('Nur du siehst diesen Ort.')}</p></div>
     ${toggleRow('data-pldef="1"', P.def, tl('Standard für Suchen'), tl('Für „Umkreis“ bei den Terminen'))}
     <div class="stick"><button type="button" class="btn big primary" data-plsave="1">${tl('Speichern')}</button>${P.id ? `<button type="button" class="btn ghost" data-pldel="1">${tl('Löschen')}</button>` : ''}</div>`;
+}
+// the place form: what was typed so far, kept when the page is drawn again
+function keepPlace() {
+  const P = W.place; if (!P) return;
+  if ($('#plName')) P.name = $('#plName').value.trim();
+  if ($('#plPlz')) P.plz = $('#plPlz').value.trim();
+  if ($('#plAddr')) P.address = $('#plAddr').value.trim();
 }
 function savePlace() {
   const P = W.place, name = $('#plName').value.trim(), plz = $('#plPlz').value.trim(), addr = $('#plAddr')?.value.trim() ?? P.address;
@@ -471,7 +485,7 @@ function savePlace() {
   const g = GEO.plz.find(x => x[0] === plz);
   if (!g) return toast(tl('Bitte eine Hamburger Postleitzahl eingeben.'));
   if (P.def) for (const p of store.places) p.def = false;
-  const rec = { id: P.id || pbId(), name, plz, address: addr, lat: g[1], lon: g[2], shared: P.shared, def: P.def || !store.places.some(p => p.def && p.id !== P.id), mine: true };
+  const rec = { id: P.id || pbId(), name, plz, address: addr, lat: g[1], lon: g[2], shared: P.shared, helpers: !!P.shared && !!P.helpers, def: P.def || !store.places.some(p => p.def && p.id !== P.id), mine: true };
   const i = store.places.findIndex(p => p.id === rec.id);
   if (i >= 0) store.places[i] = { ...store.places[i], ...rec }; else store.places.push(rec);
   save(); W.place = null; toast(`${tl('Gespeichert:')} ${name}`); back();
@@ -1058,7 +1072,8 @@ document.addEventListener('click', e => {
 const PUSH_TOPICS = () => [['cal', tl('Kalender-Erinnerungen'), tl('Zu Einträgen mit Erinnerung, die dich betreffen')],
   ['pickup', tl('Abholen und Bringen'), tl('Wenn jemand übernimmt oder sich etwas ändert, das dich betrifft')],
   ['lists', tl('Listen'), tl('Neue Einträge in Listen, denen du folgst. Folgen schaltest du in der Liste ein.')],
-  ['wish', tl('Wunschlisten'), tl('Erinnerung an Wunschlisten (Geburtstage, Weihnachten)')]].filter(([k]) => k !== 'wish' || meAdult()?.grp !== 'helper');
+  ['wish', tl('Wunschlisten'), tl('Erinnerung an Wunschlisten (Geburtstage, Weihnachten)')],
+  ['ask', tl('Wo bist du?'), tl('Wenn jemand fragt, wo du bist, und die Antwort auf deine Frage')]].filter(([k]) => k !== 'wish' || meAdult()?.grp !== 'helper');
 const pushOk = () => !!window.djuuPush && window.djuuPush.supported();
 async function loadPushState() {
   if (W.pushLoading || !pushOk()) return;
@@ -1150,7 +1165,7 @@ async function setAccess(id, body) {
     try { await api('POST', '/api/djuu/member', { id, ...body }); }
     catch (e) {
       // taking the admin rights from the founder has its own words (removing has others)
-      toast(!e.status ? tl('Das hat nicht geklappt. Bitte mit Netz noch einmal versuchen.') : e.code === 'founder' && 'admin' in body ? tl('Die Person, die das Wir angelegt hat, bleibt Admin. Sie kann das Wir zuerst übergeben.') : accountError(e));
+      toast(!e.status ? tl('Das hat nicht geklappt. Bitte mit Netz noch einmal versuchen.') : accountError(e));
       return renderPanel();
     }
   }
@@ -1167,7 +1182,7 @@ async function sendInvite() {
   W.busy = true; renderPanel();
   try {
     const perms = Object.fromEntries(Object.entries(A.perms).map(([k, v]) => [PERM_KEY[k], v]));
-    const r = await api('POST', '/api/djuu/invite', { grp: A.grp, role: A.role, perms, until: A.grp === 'helper' ? A.until : '', ...(name ? { name } : {}) });
+    const r = await api('POST', '/api/djuu/invite', { grp: A.grp, role: A.role, perms, until: A.grp === 'helper' ? A.until : '', ...(name ? { name } : {}), ...(A.grp === 'family' && A.admin ? { admin: true } : {}) });
     const url = `${location.origin}${location.pathname}#join=${r.token}`;
     const who = meAdult()?.name || '';
     const text = A.grp === 'helper' ? tl('{name} lädt dich ins Wir bei Djuu ein. Der Link gilt 7 Tage.', { name: who }) : tl('Komm in unser Wir bei Djuu: gemeinsamer Einkauf, Besorgungen und Kalender. Der Link gilt 7 Tage.');
@@ -1373,9 +1388,9 @@ document.addEventListener('change', e => {
   else if (el.id === 'addUntil') W.add.until = el.value;
   else if (d.puntil) setAccess(d.puntil, { until: el.checked ? ymd(addDays(today0(), 14)) : '' });
   else if (d.puntildate) setAccess(d.puntildate, { until: el.value });
-  else if (d.padmin) { if (el.checked || confirm(tl('Admin-Rechte wirklich wegnehmen?'))) setAccess(d.padmin, { admin: el.checked }); else el.checked = true; }
+  else if (d.padmin) { if (el.checked || confirm(d.padmin === meId() ? tl('Deine Admin-Rechte wirklich abgeben?') : tl('Admin-Rechte wirklich wegnehmen?'))) setAccess(d.padmin, { admin: el.checked }); else el.checked = true; }
   else if (d.dogname != null) { const x = dogs()[+d.dogname]; if (x) { x.name = el.value.trim(); save(); } }
-  else if (d.plshared) W.place.shared = el.checked;
+  else if (d.plshare) { W.place.shared = el.value !== 'me'; W.place.helpers = el.value === 'all'; keepPlace(); renderPanel(); }
   else if (d.pldef) W.place.def = el.checked;
   else if (d.birth) {
     const [key, part] = d.birth.split('|'), k = key === 'new' ? W.add : store.profile.kids[+key];
@@ -1502,7 +1517,7 @@ function joinView() {
   const I = W.inviteInfo;
   if (!I) loadInviteInfo();
   return `${peopleDots(I?.people)}<h2 class="big">${I?.inviter ? tl('Du trittst dem Wir von {name} bei', { name: esc(I.inviter) }) : tl('Du trittst dem Wir bei')}</h2>
-    <p class="muted text">${tl('Wie sollen wir dich nennen?')}</p>
+    <p class="muted text">${I?.admin ? `${tl('Du wirst Admin, mit den gleichen Rechten wie die anderen Admins.')} ` : ''}${tl('Wie sollen wir dich nennen?')}</p>
     <form id="joinForm" novalidate><div class="field"><label for="joinName">${tl('Vorname oder Spitzname')}</label><input id="joinName" maxlength="30" autocomplete="given-name" required value="${esc(W.joinName || '')}"></div>
       <div class="field"><label>${tl('Deine Rolle')} <small class="muted">${tl('Freiwillig')}</small></label>${roleSelect(ROLES_JOIN, W.joinRole, 'data-joinrole', tl('Deine Rolle'))}</div>${errHtml()}
       <div class="stick"><button type="submit" class="btn big primary"${W.busy ? ' disabled' : ''}>${tl('Beitreten')}</button></div></form>`;
@@ -1600,7 +1615,7 @@ const ROUTE_ERRORS = () => ({
   cannot_remove_self: tl('Du kannst dich nicht selbst entfernen. Dafür gibt es „Wir verlassen“ unter Konto.'), wrong_password: tl('Das Passwort stimmt nicht.'),
   too_many_attempts: tl('Zu viele falsche Versuche. Bitte warte eine Viertelstunde.'), upstream: tl('Die KI-Suche ist gerade nicht erreichbar.'),
   limit_reached: tl('Das Limit für diesen Bereich ist erreicht.'), invalid_date: tl('Ungültiges Datum.'), entry_not_found: tl('Diesen Eintrag gibt es nicht mehr.'),
-  founder: tl('Die Person, die das Wir angelegt hat, kann nicht entfernt werden.'), founder_only: tl('Das kann nur die Person, die das Wir angelegt hat.'),
+  founder: tl('Die Person, die das Wir angelegt hat, kann nicht entfernt werden.'), admin_equal: tl('Admins sind gleichberechtigt. Admin-Rechte abgeben oder das Wir verlassen kann nur die Person selbst.'), founder_only: tl('Das kann nur die Person, die das Wir angelegt hat.'),
   not_allowed: tl('Dazu fehlt dir die Berechtigung.'),
   founder_needs_admin: tl('Übergeben geht nur an einen Admin mit eigenem Zugang.'), already_founder: tl('Das Wir gehört schon dir.'),
   invite_revoked: tl('Diese Einladung wurde zurückgezogen. Bitte um eine neue.'), invite_not_found: tl('Diese Einladung gibt es nicht mehr.'),

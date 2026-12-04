@@ -1570,3 +1570,5 @@ select.alarmadd { color: var(--brand); font-weight: 600; }
 .card.nvcard { border-left: 3px solid var(--brand); }
 .nvic { width: auto; height: auto; background: none; color: var(--muted); }
 .nvhead { gap: 8px; }
+/* v0.95: a person's phone number on their page */
+.ptel { margin: 0 0 8px; font-size: 15px; overflow-wrap: anywhere; }

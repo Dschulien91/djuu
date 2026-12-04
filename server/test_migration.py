@@ -1,7 +1,8 @@
-"""Down/up check of the newest migration (1764500000_djuu_alarms) on a COPY of a pb_data folder.
+"""Down/up check of the newest migration (1764600000_djuu_parity) on a COPY of a pb_data folder.
 Run: python test_migration.py <pocketbase binary> <pb_data folder>   (the folder itself is never changed)
-Checks: up turns cal_entries.alarm into a list of up to 3 (an old single value becomes a list of one), down goes back to
-one value of the old three. (Earlier checks are in git history: 1764400000 in 85f4b53, 1764300000 in 681529a.)"""
+Checks: up adds invites.admin, members.phone, places.helpers and the new rules (admins are equal; helpers see places shared
+with them), down removes them and brings back the founder rule and the old places rule; up again works.
+(Earlier checks are in git history: 1764500000 in 0b5842d, 1764400000 in 85f4b53, 1764300000 in 681529a.)"""
 import json
 import os
 import shutil
@@ -12,7 +13,7 @@ import tempfile
 
 PB, SRC = sys.argv[1], sys.argv[2]
 HERE = os.path.dirname(os.path.abspath(__file__))
-NAME = '1764500000_djuu_alarms.js'
+NAME = '1764600000_djuu_parity.js'
 results = []
 
 
@@ -27,41 +28,35 @@ shutil.copytree(SRC, D)
 args = ['--dir=' + D, '--migrationsDir=' + os.path.join(HERE, 'pb_migrations'), '--hooksDir=' + os.path.join(HERE, 'pb_hooks')]
 
 
-def db():
-    return sqlite3.connect(os.path.join(D, 'data.db'))
-
-
 def state():
-    c = db()
+    c = sqlite3.connect(os.path.join(D, 'data.db'))
     try:
-        applied = {r[0] for r in c.execute('select file from _migrations')}
-        fields = json.loads(c.execute("select fields from _collections where name = 'cal_entries'").fetchone()[0])
-        f = next(x for x in fields if x.get('name') == 'alarm')
-        row = c.execute("select alarm from cal_entries where id = 'almtest00000001'").fetchone()
-        return NAME in applied, f.get('maxSelect'), len(f.get('values') or []), row[0] if row else None
+        applied = NAME in {r[0] for r in c.execute('select file from _migrations')}
+        col = {n: (json.loads(f), rules) for n, f, *rules in c.execute("select name, fields, listRule, updateRule from _collections where name in ('invites', 'members', 'places')")}
+        has = lambda coll, field: any(x.get('name') == field for x in col[coll][0])
+        return {'applied': applied, 'admin': has('invites', 'admin'), 'phone': has('members', 'phone'), 'helpers': has('places', 'helpers'),
+                'members_rule': col['members'][1][1] or '', 'places_rule': col['places'][1][0] or ''}
     finally:
         c.close()
 
 
+def run(*a):
+    return subprocess.run([PB, 'migrate', *a, *args], input='y\n', capture_output=True, text=True, timeout=120)
+
+
 try:
-    # an entry with an old single value, written before the migration runs
-    r = subprocess.run([PB, 'migrate', 'up', *args], capture_output=True, text=True, timeout=120)
-    r = subprocess.run([PB, 'migrate', 'down', '1', *args], input='y\n', capture_output=True, text=True, timeout=120)
-    c = db()
-    fam = c.execute('select id from families limit 1').fetchone()[0]
-    c.execute("insert into cal_entries (id, family, kind, title, date, alarm) values ('almtest00000001', ?, 'event', 'Alt', '2026-12-01', 'PT1H')", (fam,))
-    c.commit(); c.close()
-    r = subprocess.run([PB, 'migrate', 'up', *args], capture_output=True, text=True, timeout=120)
-    applied, mx, nv, val = state()
-    check('up: alarm takes up to 3 of 10 values', r.returncode == 0 and applied and mx == 3 and nv == 10, (r.returncode, applied, mx, nv, r.stderr[-300:]))
-    check('up: an old single value becomes a list of one', val is not None and json.loads(val) == ['PT1H'], val)
-    c = db(); c.execute("update cal_entries set alarm = ? where id = 'almtest00000001'", (json.dumps(['PT5M', 'P1D', 'P1W']),)); c.commit(); c.close()
-    r = subprocess.run([PB, 'migrate', 'down', '1', *args], input='y\n', capture_output=True, text=True, timeout=120)
-    applied, mx, nv, val = state()
-    check('down: one value of the old three, the first old one kept', r.returncode == 0 and not applied and mx == 1 and nv == 3 and val in ('P1D', '["P1D"]'), (r.returncode, applied, mx, nv, val, (r.stdout + r.stderr)[-300:]))
-    r = subprocess.run([PB, 'migrate', 'up', *args], capture_output=True, text=True, timeout=120)
-    applied, mx, nv, val = state()
-    check('up again', r.returncode == 0 and applied and mx == 3 and json.loads(val) == ['P1D'], (r.returncode, applied, mx, val))
+    r = run('up')
+    st = state()
+    check('up: invites.admin, members.phone, places.helpers', r.returncode == 0 and st['applied'] and st['admin'] and st['phone'] and st['helpers'], (r.returncode, st, r.stderr[-300:]))
+    check('up: admins are equal (no founder rule, every admin keeps their own record)', 'is_admin = false || id = @request.auth.member.id' in st['members_rule'] and 'family.founder' not in st['members_rule'], st['members_rule'][-200:])
+    check('up: helpers see a place only when it is shared with them', 'helpers = true' in st['places_rule'], st['places_rule'])
+    r = run('down', '1')
+    st = state()
+    check('down: the fields are gone', r.returncode == 0 and not st['applied'] and not st['admin'] and not st['phone'] and not st['helpers'], (r.returncode, st, (r.stdout + r.stderr)[-300:]))
+    check('down: the founder rule and the old places rule are back', 'family.founder' in st['members_rule'] and 'helpers' not in st['places_rule'] and "grp != 'helper')" in st['places_rule'], (st['members_rule'][-200:], st['places_rule']))
+    r = run('up')
+    st = state()
+    check('up again', r.returncode == 0 and st['applied'] and st['phone'] and st['helpers'] and st['admin'], (r.returncode, st))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

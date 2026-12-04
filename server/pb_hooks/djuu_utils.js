@@ -106,7 +106,7 @@ function leaveWir(tx, m) {
   passFounder(tx, m);
   if (m.getString("user")) {
     try { const usr = tx.findRecordById("users", m.getString("user")); usr.set("member", ""); tx.save(usr); } catch (e) { /* gone */ }
-    for (const pl of tx.findRecordsByFilter("places", "owner = {:o} && family != ''", "", 0, 0, { o: m.getString("user") })) { pl.set("family", ""); pl.set("shared", false); tx.save(pl); }
+    for (const pl of tx.findRecordsByFilter("places", "owner = {:o} && family != ''", "", 0, 0, { o: m.getString("user") })) { pl.set("family", ""); pl.set("shared", false); if (pl.collection().fields.getByName("helpers")) pl.set("helpers", false); tx.save(pl); }
   }
   tx.delete(m);
   retireFamilyCalendar(tx, m.getString("family"));
@@ -177,5 +177,11 @@ function cleanCheckups(record) {
   return true;
 }
 
-module.exports = { fail, handle, inTx, memberOf, ics, parseJson, PERMS, FULL, HELPER, cleanPerms, permsOf, makeAccount, linkUser, canSee, expired, leaveWir, founderOf, passFounder, retireFamilyCalendar, endOfDay, ageRange, cleanCheckups, ALARMS, alarmsOf };
+// members.phone: adults only, one line without control characters, at most 40 characters
+function cleanPhone(r) {
+  if (!r.collection().fields.getByName("phone")) return;
+  r.set("phone", r.getString("kind") === "adult" ? r.getString("phone").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 40) : "");
+}
+
+module.exports = { cleanPhone, fail, handle, inTx, memberOf, ics, parseJson, PERMS, FULL, HELPER, cleanPerms, permsOf, makeAccount, linkUser, canSee, expired, leaveWir, founderOf, passFounder, retireFamilyCalendar, endOfDay, ageRange, cleanCheckups, ALARMS, alarmsOf };
 

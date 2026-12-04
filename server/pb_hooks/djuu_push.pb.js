@@ -26,7 +26,7 @@ const pushSubCheck = (e) => {
     r.set("keys", { p256dh, auth });
     let topics = [];
     try { topics = JSON.parse(toString(r.get("topics")) || "[]"); } catch (x) { throw bad("push_topics"); }
-    if (!Array.isArray(topics) || topics.some((t) => !["cal", "pickup", "lists", "wish"].includes(t))) throw bad("push_topics");
+    if (!Array.isArray(topics) || topics.some((t) => !["cal", "pickup", "lists", "wish", "ask"].includes(t))) throw bad("push_topics");
     r.set("topics", [...new Set(topics)]);
     if (!["de", "en"].includes(r.getString("lang"))) r.set("lang", "de");
     if (isNew) {
@@ -94,6 +94,19 @@ onRecordDeleteRequest((e) => {
     p.pickupChange(e.app, before, null, me ? me.id : "");
   } catch (x) { e.app.logger().warn("djuu push pickup", "error", String(x)); }
 }, "cal_entries");
+
+// "Wo bist du?": the question and the answer as a push message (only to phones with the topic "ask" switched on)
+onRecordAfterCreateSuccess((e) => {
+  try { require(`${__hooks}/djuu_push.js`).pingPush(e.app, e.record, false); } catch (x) { e.app.logger().warn("djuu push ping", "error", String(x)); }
+  e.next();
+}, "pings");
+onRecordAfterUpdateSuccess((e) => {
+  try {
+    const before = e.record.original();
+    if (e.record.getString("answered") && !(before && before.getString("answered"))) require(`${__hooks}/djuu_push.js`).pingPush(e.app, e.record, true);
+  } catch (x) { e.app.logger().warn("djuu push ping", "error", String(x)); }
+  e.next();
+}, "pings");
 
 // ---------- the app: public key of the server ----------
 routerAdd("GET", "/api/djuu/push/key", (e) => {
