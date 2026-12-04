@@ -1671,6 +1671,7 @@ window.DJUU_I18N.en = {
   'Erwachsene:n hinzufügen': 'Add an adult', 'Helfer:in hinzufügen': 'Add a helper',
   'Der Admin bestimmt, was sie sehen': 'The admin decides what they see', 'Die Admins bestimmen, was sie sehen': 'The admins decide what they see',
   'Nur die Admins können das ändern.': 'Only the admins can change this.', 'Admin, sieht und bearbeitet alles': 'Admin, sees and edits everything',
+  'Nicht sichtbar': 'Hidden', 'Sehen': 'View', 'Sehen und ändern': 'View and edit', 'Überall sehen und ändern': 'Views and edits everything', 'Keine Angabe': 'Not given',
   'Erwachsene:n einladen': 'Invite an adult', 'Helfer:in einladen': 'Invite a helper', 'Mehr Angaben': 'More details',
   'Foto, Farbe, Größen, Kita': 'Photo, colour, sizes, nursery', 'Größen, Kita': 'Sizes, nursery',
   'Vorsorge, Notfall-Infos und Kita-Schließtage trägst du danach auf der Seite des Kindes ein.': 'Check-ups, emergency information and nursery closing days go on the child’s page afterwards.',

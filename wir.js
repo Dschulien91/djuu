@@ -7,7 +7,7 @@
 
 // ---------- People, groups and access ----------
 const AREAS = [['shop', tl('Einkauf und Packlisten')], ['errands', tl('Besorgungen und To-dos')], ['cal', tl('Kalender')], ['saved', tl('Gemerkt')], ['care', tl('Notfall-Infos')]];
-const LEVELS = [['none', tl('Kein Zugriff')], ['view', tl('Ansehen')], ['edit', tl('Mitbearbeiten')]];
+const LEVELS = [['none', tl('Nicht sichtbar')], ['view', tl('Sehen')], ['edit', tl('Sehen und ändern')]];
 const DEFAULT_PERMS = { family: { shop: 'edit', errands: 'edit', cal: 'edit', saved: 'edit', care: 'edit' }, helper: { shop: 'view', errands: 'view', cal: 'view', saved: 'none', care: 'none' } };
 const ROLES_ME = [tl('Mama'), tl('Papa'), tl('Elternteil'), tl('Bezugsperson'), tl('Anderes …'), tl('Lieber nicht sagen')];
 const ROLES_FAMILY = [tl('Partner:in'), tl('Elternteil'), tl('Oma / Opa'), tl('Tante / Onkel'), tl('Anderes …')];
@@ -94,7 +94,7 @@ function badgeOf(a) {
   if (!a.account && signedIn()) return [tl('Ohne Zugang'), 'grey'];
   if (a.until) return [tl('Befristet'), 'sun'];
   const v = Object.values(a.perms || {});
-  return v.every(x => x === 'edit') ? [tl('Mitbearbeiten'), ''] : v.every(x => x === 'none') ? [tl('Kein Zugriff'), 'grey'] : [tl('Ansehen'), ''];
+  return v.every(x => x === 'edit') ? null : v.every(x => x === 'none') ? [tl('Kein Zugriff'), 'grey'] : v.some(x => x === 'edit') ? [tl('Eingeschränkt'), ''] : [tl('Sehen'), ''];
 }
 const fmtUntil = d => new Date(d + 'T12:00').toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
 function adultSub(a) {
@@ -110,6 +110,7 @@ function adultSub(a) {
 // ---------- Small building blocks ----------
 const navRow = (open, icon, title, sub) => `<button type="button" class="navrow" data-wir="${open}"><span class="navic">${svg(icon)}</span><span class="navtx"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${svg('next')}</button>`;
 const levelSelect = (id, area, value, disabled) => `<select class="lvl" data-perm="${id}|${area}" aria-label="${esc(AREAS.find(a => a[0] === area)[1])}"${disabled ? ' disabled' : ''}>${LEVELS.map(([v, l]) => `<option value="${v}"${value === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
+const roleSelect = (list, on, attr, label) => `<select ${attr}="1" aria-label="${esc(label)}"><option value="">${tl('Keine Angabe')}</option>${(on && !list.includes(on) ? [on] : []).concat(list).map(r => `<option value="${esc(r)}"${on === r ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select>`;
 const chipRow = (list, on, attr) => `<div class="fgrid">${list.map(r => `<button type="button" class="chip${on === r ? ' on' : ''}" ${attr}="${esc(r)}" aria-pressed="${on === r}">${on === r ? svg('check') : ''}${esc(r)}</button>`).join('')}</div>`;
 const toggleRow = (attr, on, title, sub, extra = '') => `<label class="tgl"><span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="tglr">${on ? `<small>${tl('Ein')}</small>` : ''}<input type="checkbox" role="switch" ${attr}${on ? ' checked' : ''}${extra}></span></label>`;
 const hint = text => `<p class="hintbox">${text}</p>`;
@@ -224,7 +225,7 @@ function onboardingView() {
       <div class="looktop"><span class="photobox" id="onbAv">${avatarHtml(av, 'xl')}<button type="button" class="cambtn" data-lookphoto="me|" aria-label="${tl('Foto hinzufügen')}">${svg('camera')}</button></span>
         <button type="button" class="linkbtn strong" data-lookphoto="me|">${me?.photo ? tl('Foto ändern') : tl('Foto hinzufügen')} · ${tl('freiwillig')}</button></div>
       <div class="field"><label for="onbName">${tl('Vorname oder Spitzname')}</label><input id="onbName" maxlength="30" autocomplete="given-name" value="${esc(me?.name || '')}"></div>
-      <div class="field"><label>${tl('Deine Rolle')} <small class="muted">${tl('Freiwillig')}</small></label>${chipRow(ROLES_ME, me?.role, 'data-onbrole')}</div>
+      <div class="field"><label>${tl('Deine Rolle')} <small class="muted">${tl('Freiwillig')}</small></label>${roleSelect(ROLES_ME, me?.role, 'data-onbrole', tl('Deine Rolle'))}</div>
       <div class="field"><label>${tl('Deine Farbe')} <small class="muted">${tl('So erkennt dich deine Familie in Listen und Filtern')}</small></label>${colorPicker('me', c)}</div>
       <div class="stick"><button type="button" class="btn big primary" data-onb="2"${W.busy ? ' disabled' : ''}>${tl('Weiter')}</button></div>`;
   }
@@ -358,7 +359,7 @@ function addPersonView() {
   const canInvite = signedIn() && isAdmin();
   return `${head(canInvite ? (helper ? tl('Helfer:in einladen') : tl('Erwachsene:n einladen')) : tl('Person hinzufügen'))}
     <p class="muted text">${helper ? tl('Mit eingeschränktem Zugang, den du bestimmst.') : tl('Mit eigenem Zugang. Bearbeitet Einkauf, Besorgungen und Kalender mit.')}</p>
-    <div class="field"><label>${helper ? tl('Wer ist das?') : tl('Wer ist das?')}</label>${chipRow(helper ? ROLES_HELPER : ROLES_FAMILY, A.role, 'data-addrole')}</div>
+    <div class="field"><label>${tl('Wer ist das?')} <small class="muted">${tl('Freiwillig')}</small></label>${roleSelect(helper ? ROLES_HELPER : ROLES_FAMILY, A.role, 'data-addrole', tl('Wer ist das?'))}</div>
     ${canInvite ? `<div class="field"><label for="addName">${tl('Name')} <small class="muted">${tl('freiwillig')}</small></label><input id="addName" maxlength="30" value="${esc(A.name)}">
       <p class="note">${tl('Nur damit du die Einladung unter Personen wiederfindest. Beim Beitreten gibt die Person ihren Namen selbst an.')}</p></div>`
       : `<div class="field"><label for="addName">${tl('Name')}</label><input id="addName" maxlength="30" value="${esc(A.name)}"></div>`}
@@ -381,14 +382,14 @@ function personView(id) {
   const admin = isAdmin(), canEditAccess = admin && !a.admin, canEditName = self || (admin && !isFounder(a)); // the founder's own entry only by the founder
   const invited = a.at ? new Date(a.at).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) : '';
   const access = a.account ? tl('eigener Zugang') : tl('ohne eigenen Zugang');
-  const sum = a.admin ? tl('Admin, sieht und bearbeitet alles') : badgeOf(a)[0];
+  const sum = a.admin ? tl('Admin, sieht und bearbeitet alles') : badgeOf(a)?.[0] || tl('Überall sehen und ändern');
   const permsHtml = `<div class="card perms">${AREAS.map(([k, l]) => `<div class="permrow"><span>${l}</span>${levelSelect(id, k, a.admin ? 'edit' : a.perms?.[k] || 'edit', !canEditAccess)}</div>`).join('')}</div>
-      <p class="note"><b>${tl('Ansehen')}</b>: ${tl('nur lesen')} · <b>${tl('Mitbearbeiten')}</b>: ${tl('hinzufügen, abhaken, ändern.')} ${a.grp === 'helper' ? tl('Von den Kindern sehen Helfer:innen nur Name und Alter.') : ''} ${tl('Meine Orte bleiben privat, bis man sie teilt.')}</p>`;
+      <p class="note"><b>${tl('Sehen')}</b>: ${tl('nur lesen')} · <b>${tl('Sehen und ändern')}</b>: ${tl('hinzufügen, abhaken, ändern.')} ${a.grp === 'helper' ? tl('Von den Kindern sehen Helfer:innen nur Name und Alter.') : ''} ${tl('Meine Orte bleiben privat, bis man sie teilt.')}</p>`;
   return `${head(canEditName ? tl('{name} bearbeiten', { name: esc(a.name || tl('Person')) }) : esc(a.name || tl('Person')), `${esc(a.grp === 'helper' ? tl('Helfer:in') : tl('Erwachsene:r'))} · ${access}`)}
     ${looksTop(a, 'adult', canEditName ? `<div class="field"><label for="pName">${tl('Vorname oder Spitzname')}</label><input id="pName" data-adult="${i}" data-k="name" maxlength="30" value="${esc(a.name || '')}"></div>` : '')}
     <p class="note">${[invited && `${a.account ? tl('Eingeladen am') : tl('Eingetragen am')} ${invited}`, (admin || self) && emailOf(a.id), isFounder(a) && tl('Hat das Wir angelegt')].filter(Boolean).map(esc).join(' · ') || (a.admin ? tl('Admin dieses Wir') : '')}${self && a.account ? ` <button type="button" class="linkbtn" data-wir="emailchange">${tl('E-Mail ändern')}</button>` : ''}</p>
     ${canEditName ? `
-      <div class="field"><label>${tl('Rolle')} <small class="muted">${tl('Freiwillig')}</small></label>${chipRow(a.grp === 'helper' ? ROLES_HELPER : self ? ROLES_ME : ROLES_FAMILY, a.role, 'data-prole')}</div>
+      <div class="field"><label>${tl('Rolle')} <small class="muted">${tl('Freiwillig')}</small></label>${roleSelect(a.grp === 'helper' ? ROLES_HELPER : self ? ROLES_ME : ROLES_FAMILY, a.role, 'data-prole', tl('Rolle'))}</div>
       <div class="field"><label for="pWork">${tl('Arbeitszeiten')} <small class="muted">${tl('Freiwillig')}</small></label><input id="pWork" data-adult="${i}" data-k="work" maxlength="60" placeholder="${tl('z. B. Mo–Fr 8–16')}" value="${esc(a.work || '')}"></div>` : ''}
     ${canEditAccess ? `<div class="sec"><h4>${tl('Zugang')}<small>${tl('Du bestimmst als Admin, was')} ${esc(a.name || tl('diese Person'))} ${tl('sieht')}</small></h4>${permsHtml}</div>`
       : `<details class="fold"><summary>${tl('Zugang')} <small class="muted">${esc(sum)}</small></summary>
@@ -1219,7 +1220,6 @@ document.addEventListener('click', e => {
     if (view().page === 'dog') back(); else renderPanel();
   }
   else if (d.welcome) closeWelcome(d.welcome);
-  else if (d.onbrole) { const me = ensureMe(); me.role = me.role === d.onbrole ? '' : d.onbrole; save(); renderPanel(); }
   else if (d.onb) {
     if (W.onb === 1) {
       const name = $('#onbName').value.trim();
@@ -1242,7 +1242,6 @@ document.addEventListener('click', e => {
   }
   else if (d.onbpick) { W.onbPick = true; W.add.grp = d.onbpick; renderPanel(); }
   else if (d.addgrp) { W.add = { grp: d.addgrp, role: '', perms: null, until: '', name: W.add.name }; renderPanel(); }
-  else if (d.addrole) { W.add.name = $('#addName')?.value.trim() ?? W.add.name; W.add.role = W.add.role === d.addrole ? '' : d.addrole; renderPanel(); }
   else if (d.addsave) {
     const A = W.add, name = $('#addName')?.value.trim() || '';
     if (d.addsave === 'kid') {
@@ -1259,7 +1258,6 @@ document.addEventListener('click', e => {
     store.profile.adults.push({ id: pbId(), name, work: '', role: A.role, grp: A.grp, perms: { ...A.perms }, until: A.grp === 'helper' ? A.until : '', at: Date.now() });
     save(); back();
   }
-  else if (d.prole) { const a = adultById(view().id); if (a) { a.role = a.role === d.prole ? '' : d.prole; save(); renderPanel(); } }
   else if (d.premove) removePerson(d.premove);
   else if (d.invrevoke) revokeInvite(d.invrevoke);
   else if (d.kidremove) { if (!confirm(tl('Diesen Eintrag entfernen?'))) return; store.profile.kids = store.profile.kids.filter(k => k.id !== d.kidremove); save(); back(); }
@@ -1359,6 +1357,10 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const el = e.target, d = el.dataset;
+  if (d.onbrole) { ensureMe().role = el.value; save(); return; }
+  if (d.addrole) { W.add.role = el.value; return; }
+  if (d.prole) { const a = adultById(view().id); if (a) { a.role = el.value; save(); } return; }
+  if (d.joinrole) { W.joinRole = el.value; return; }
   if (d.perm) {
     const [id, area] = d.perm.split('|');
     if (id === 'new') { W.add.perms[area] = el.value; return; }
@@ -1500,7 +1502,7 @@ function joinView() {
   return `${peopleDots(I?.people)}<h2 class="big">${I?.inviter ? tl('Du trittst dem Wir von {name} bei', { name: esc(I.inviter) }) : tl('Du trittst dem Wir bei')}</h2>
     <p class="muted text">${tl('Wie sollen wir dich nennen?')}</p>
     <form id="joinForm" novalidate><div class="field"><label for="joinName">${tl('Vorname oder Spitzname')}</label><input id="joinName" maxlength="30" autocomplete="given-name" required value="${esc(W.joinName || '')}"></div>
-      <div class="field"><label>${tl('Deine Rolle')} <small class="muted">${tl('Freiwillig')}</small></label>${chipRow(ROLES_JOIN, W.joinRole, 'data-joinrole')}</div>${errHtml()}
+      <div class="field"><label>${tl('Deine Rolle')} <small class="muted">${tl('Freiwillig')}</small></label>${roleSelect(ROLES_JOIN, W.joinRole, 'data-joinrole', tl('Deine Rolle'))}</div>${errHtml()}
       <div class="stick"><button type="submit" class="btn big primary"${W.busy ? ' disabled' : ''}>${tl('Beitreten')}</button></div></form>`;
 }
 function accountSignedIn() {
@@ -1760,7 +1762,6 @@ document.addEventListener('click', async e => {
     try { await logoutAll(); toast(tl('Auf allen anderen Geräten abgemeldet.')); renderPanel(); }
     catch (x) { toast(x.status === 404 ? tl('Das geht gerade noch nicht.') : accountError(x)); }
   }
-  else if (d.joinrole) { W.joinName = val('joinName'); W.joinRole = W.joinRole === d.joinrole ? '' : d.joinrole; renderPanel(); }
   else if (d.invitedrop) { try { localStorage.removeItem('djuu.join'); } catch (x) { /* storage blocked */ } SY.invite = null; W.inviteInfo = null; home(); }
 });
 // the confirmation link was opened (maybe in another app): this page notices and continues by itself
