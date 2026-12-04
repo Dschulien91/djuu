@@ -9,7 +9,7 @@
 const AREAS = [['shop', tl('Einkauf und Packlisten')], ['errands', tl('Besorgungen und To-dos')], ['cal', tl('Kalender')], ['saved', tl('Gemerkt')], ['care', tl('Notfall-Infos')]];
 const LEVELS = [['none', tl('Nicht sichtbar')], ['view', tl('Sehen')], ['edit', tl('Sehen und ändern')]];
 const DEFAULT_PERMS = { family: { shop: 'edit', errands: 'edit', cal: 'edit', saved: 'edit', care: 'edit' }, helper: { shop: 'view', errands: 'view', cal: 'view', saved: 'none', care: 'none' } };
-const ROLES_ME = [tl('Mama'), tl('Papa'), tl('Elternteil'), tl('Bezugsperson'), tl('Anderes …'), tl('Lieber nicht sagen')];
+const ROLES_ME = [tl('Mama'), tl('Papa'), tl('Elternteil'), tl('Bezugsperson'), tl('Anderes …')];
 const ROLES_FAMILY = [tl('Partner:in'), tl('Elternteil'), tl('Oma / Opa'), tl('Tante / Onkel'), tl('Anderes …')];
 const ROLES_HELPER = [tl('Babysitter:in'), tl('Tagesmutter / -vater'), tl('Freund:in'), tl('Nachbar:in'), tl('Anderes …')];
 const FIT_TAGS = [tl('Alleinerziehend'), tl('Regenbogenfamilie'), tl('Zwei Zuhause'), tl('Patchwork'), tl('Pflege- oder Adoptivfamilie'), tl('Mehrsprachig'), tl('Großeltern helfen mit'), tl('Inklusion, besonderer Bedarf'), tl('Neu in Hamburg'), tl('Mehrlinge')];
@@ -314,7 +314,7 @@ async function revokeInvite(id) {
 // family details that are not people: baby on the way, school holidays (kept from before)
 function moreAboutHtml() {
   const pr = store.profile;
-  return `<details class="fold"><summary>${tl('Mehr über euch')} <small class="muted">${tl('freiwillig')}</small></summary>
+  return `<details class="fold"><summary>${tl('Mehr über euch')}</summary>
     <div class="field"><label for="expecting">${tl('Baby unterwegs? Errechneter Termin (optional)')}</label><input id="expecting" type="date" value="${esc(pr.expecting || '')}" min="${ymd(today0())}"></div>
     <div class="field"><label for="fedState">${tl('Bundesland (für eure Schulferien)')}</label><select id="fedState">${Object.entries(STATES).map(([c, n]) => `<option value="${c}"${(pr.state || 'DE-HH') === c ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
     </details>`;
@@ -339,15 +339,15 @@ function addPersonView() {
   if (A.grp === 'dog') {
     return `${head(tl('Hund hinzufügen'))}<p class="muted text">${tl('Mit einem Hund im Wir zeigt Djuu bei Orten und Terminen, ob Hunde erlaubt sind.')}</p>
       <div class="field"><label for="addName">${tl('Name')} <small class="muted">${tl('freiwillig')}</small></label><input id="addName" maxlength="30" value="${esc(A.name)}"></div>
-      ${looks('dog')}
-      ${isAdmin() ? `<p class="note">${tl('Das Foto sehen nur Mitglieder der Familie.')}</p>` : ''}
+      ${isAdmin() ? `<details class="fold" id="addMore"${A.more ? ' open' : ''}><summary>${tl('Mehr Angaben')}</summary>${looks('dog')}
+        <p class="note">${tl('Das Foto sehen nur Mitglieder der Familie.')}</p></details>` : ''}
       <div class="stick"><button type="button" class="btn big primary" data-addsave="dog">${tl('Speichern')}</button></div>`;
   }
   if (A.grp === 'kid') {
     return `${head(tl('Kind hinzufügen'))}<p class="muted text">${tl('Nur ein Eintrag für passende Vorschläge. Kinder haben keinen Zugang.')}</p>
       <div class="field"><label for="addName">${tl('Vorname oder Spitzname')}</label><input id="addName" maxlength="20" value="${esc(A.name)}"></div>
       ${birthHtml('new', A)}
-      <details class="fold" id="addMore"${A.more ? ' open' : ''}><summary>${tl('Mehr Angaben')} <small class="muted">${isAdmin() ? tl('Foto, Farbe, Größen, Kita') : tl('Größen, Kita')}</small></summary>
+      <details class="fold" id="addMore"${A.more ? ' open' : ''}><summary>${tl('Mehr Angaben')}</summary>
         ${looks('kid')}
         <div class="kidline"><div class="field"><label for="addSize">${tl('Kleidergröße')}</label><input id="addSize" maxlength="20" placeholder="104" value="${esc(A.size || '')}"></div>
           <div class="field"><label for="addShoe">${tl('Schuhgröße')}</label><input id="addShoe" maxlength="20" placeholder="28" value="${esc(A.shoe || '')}"></div></div>
@@ -430,7 +430,8 @@ function dogView() {
   return `${head(tl('{name} bearbeiten', { name: esc(dogName(d)) }), `${tl('Hund')} · ${tl('nur ein Eintrag, kein Zugang')}`)}
     ${looksTop(d, 'dog', edit ? `<div class="field"><label for="dName">${tl('Name')} <small class="muted">${tl('freiwillig')}</small></label><input id="dName" data-dogname="${i}" maxlength="30" value="${esc(d.name)}"></div>` : '')}
     <p class="note">${tl('Mit einem Hund im Wir zeigt Djuu bei Orten und Terminen, ob Hunde erlaubt sind, und im Filter „Mit Hund“.')}</p>
-    ${edit ? `<button type="button" class="btn wide danger" data-dogdel="${d.id}">${tl('Eintrag entfernen')}</button>` : ''}`;
+    ${edit ? `<button type="button" class="btn wide danger" data-dogdel="${d.id}">${tl('Eintrag entfernen')}</button>
+      <div class="stick"><button type="button" class="btn big primary" data-looksave="1">${tl('Speichern')}</button></div>` : ''}`;
 }
 
 // ---------- Meine Orte ----------
@@ -444,7 +445,7 @@ function placesView() {
       ${p.mine === false ? '' : `<button type="button" class="round sm" data-placeedit="${p.id}" aria-label="${tl('Bearbeiten')}">${svg('edit')}</button>`}</li>`;
   return `${head(tl('Meine Orte'), tl('Damit findest du Termine und Kurse in der Nähe'))}
     ${mine.length ? `<ol class="card plist">${mine.map(card).join('')}</ol>` : ''}
-    ${mine.length < 10 ? `<button type="button" class="card addrow" data-placeedit="new">${svg('plus')}${tl('Ort hinzufügen')}</button>` : `<p class="note">${tl('Mehr als 10 Orte werden schnell unübersichtlich.')}</p>`}
+    ${mine.length < 10 ? `<button type="button" class="linkbtn plus" data-placeedit="new">${svg('plus')}${tl('Ort hinzufügen')}</button>` : `<p class="note">${tl('Mehr als 10 Orte werden schnell unübersichtlich.')}</p>`}
     ${others.length ? `<div class="sec"><h4>${tl('Von der Familie geteilt')}</h4><ol class="card plist">${others.map(card).join('')}</ol></div>` : ''}
     <p class="note">${tl('Wir speichern nur die Postleitzahl. Eine genaue Adresse ist freiwillig. Orte sind privat, bis du sie mit der Familie teilst.')}</p>`;
 }
@@ -904,8 +905,9 @@ function contactsView() {
   const list = contactsSorted(store.contacts || []), edit = contactsEdit();
   return `${head(tl('Wichtige Kontakte'), tl('Kita, Kinderarzt, Babysitter, Großeltern'))}
     ${list.length ? `<ol class="card ctlist">${list.map(c => contactCard(c, edit)).join('')}</ol>` : `<div class="empty"><b>${tl('Noch keine Kontakte.')}</b>${tl('Telefonnummern, Öffnungszeiten und Türcodes an einem Ort, für alle im Wir.')}</div>`}
+    ${edit ? `<button type="button" class="linkbtn plus" data-ctnew="1">${svg('plus')}${tl('Kontakt hinzufügen')}</button>` : ''}
     <p class="note">${tl('Alle im Wir sehen diese Kontakte, auch Helfer:innen. Ändern kann die Familie.')}</p>
-    ${edit ? `<div class="stick"><button type="button" class="btn big primary" data-ctnew="1">${svg('plus')}${tl('Kontakt hinzufügen')}</button></div>` : ''}`;
+`;
 }
 // the child's page: the contacts for this child
 function kidContactsHtml(k) {
@@ -922,7 +924,7 @@ function contactEditView() {
   const kids = store.profile.kids.filter(k => k.id && !k.remote);
   const f = (id, k, label, max, extra = '') => `<div class="field"><label for="${id}">${label} <small class="muted">${tl('freiwillig')}</small></label><input id="${id}" data-ctf="${k}" maxlength="${max}" value="${esc(D[k] || '')}"${extra}></div>`;
   return `${head(D.id ? tl('Kontakt bearbeiten') : tl('Kontakt hinzufügen'))}
-    <div class="field"><label>${tl('Wer ist das?')}</label><div class="fgrid">${CONTACT_ROLES().map(([r, l]) => `<button type="button" class="chip${D.role === r ? ' on' : ''}" data-ctrole="${r}" aria-pressed="${D.role === r}">${D.role === r ? svg('check') : ''}${esc(l)}</button>`).join('')}</div></div>
+    <div class="field"><label for="ctRole">${tl('Wer ist das?')}</label><select id="ctRole" data-ctf="role">${CONTACT_ROLES().map(([r, l]) => `<option value="${r}"${D.role === r ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>
     <div class="field"><label for="ctName">${tl('Name')}</label><input id="ctName" data-ctf="name" maxlength="60" value="${esc(D.name || '')}" placeholder="${tl('z. B. Kita Sonnenschein')}"></div>
     ${kids.length ? `<div class="field"><label>${tl('Für welches Kind?')} <small class="muted">${tl('freiwillig')}</small></label><div class="fgrid">${[{ id: '', name: tl('Für alle') }].concat(kids).map(k => `<button type="button" class="chip${(D.kid || '') === k.id ? ' on' : ''}" data-ctkid="${esc(k.id)}">${(D.kid || '') === k.id ? svg('check') : ''}${esc(k.name || tl('Kind'))}</button>`).join('')}</div></div>` : ''}
     ${f('ctPhone', 'phone', tl('Telefon'), 40, ' type="tel" inputmode="tel" autocomplete="off"')}

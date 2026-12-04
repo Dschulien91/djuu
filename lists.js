@@ -83,8 +83,8 @@ function listsView() {
     ${shop ? sec(tl('Packlisten'), LIST_LINES().pack, sortedLists('pack').map(l => row(l, subOf(l)))) : ''}
     ${shop ? sec(tl('Wunschlisten'), LIST_LINES().wish, sortedLists('wish').map(l => row(l, subOf(l)))) : ''}
     ${!any ? `<div class="empty"><b>${tl('Mehr Listen, wenn ihr sie braucht.')}</b>${tl('Zum Beispiel eine Drogerie-Liste, To-dos fürs Wochenende oder die Kita-Tasche zum Abhaken.')}</div>` : ''}
-    ${archived.length ? `<details class="fold"><summary>${tl('Archiviert ({n})', { n: archived.length })}</summary><ol class="card plist">${archived.map(l => row(l, subOf(l))).join('')}</ol></details>` : ''}
-    ${canNewList() ? `<div class="stick"><button type="button" class="btn big primary" data-listnew="1">${svg('plus')}${tl('Neue Liste')}</button></div>` : ''}`;
+    ${canNewList() ? `<button type="button" class="linkbtn plus" data-listnew="1">${svg('plus')}${tl('Neue Liste')}</button>` : ''}
+    ${archived.length ? `<details class="fold"><summary>${tl('Archiviert ({n})', { n: archived.length })}</summary><ol class="card plist">${archived.map(l => row(l, subOf(l))).join('')}</ol></details>` : ''}`;
 }
 
 // ---------- New list: kind, name, starting point ----------
