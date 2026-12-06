@@ -549,6 +549,9 @@ function rerender() {
   pendingRender = false;
   if (['me', 'favs', 'events', 'offer', 'detail', 'wir', 'person'].includes(view().type)) renderPanel();
   if (typeof updateBell === 'function') updateBell();
+  // places saved on another phone get their heart on the map too
+  const fk = store.favorites.join();
+  if (fk !== rerender.fk) { rerender.fk = fk; if (typeof refresh === 'function' && places.length) refresh(); }
 }
 document.addEventListener('focusout', () => setTimeout(() => { if (pendingRender) rerender(); }, 200));
 

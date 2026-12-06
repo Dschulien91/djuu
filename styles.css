@@ -407,8 +407,15 @@ h2, h3, h4, .ph h2, .item h3, .pinmain h3, .sec h4, .stylesec { font-family: var
 .mk.tip { border-color: #fff; box-shadow: 0 0 0 5px rgba(255, 209, 102, .55), 0 1px 5px rgba(0, 0, 0, .3); }
 .mk .star { background: var(--sun); }
 .mk .star svg { fill: var(--ink); stroke: var(--ink); }
+/* saved places (Gemerkt): pink ring and a heart, where Djuu-Tipps have the yellow ring and the star; with both, the star moves left */
+.mk.fav { border-color: #fff; box-shadow: 0 0 0 5px rgba(214, 51, 108, .45), 0 1px 5px rgba(0, 0, 0, .3); }
+.mk .heart { position: absolute; top: -7px; right: -7px; width: 16px; height: 16px; border-radius: 50%; background: #D6336C; display: grid; place-items: center; }
+.mk .heart svg { width: 10px; height: 10px; fill: #fff; stroke: #fff; stroke-width: 1.5; }
+.mk.fav.tip .star { right: auto; left: -7px; }
 .tipdot { background: var(--sun); }
 .tipdot svg { fill: var(--ink); stroke: var(--ink); }
+.favdot { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #D6336C; vertical-align: -2px; margin-left: 2px; }
+.favdot svg { width: 11px; height: 11px; fill: #fff; stroke: #fff; stroke-width: 1.5; }
 .tipbanner svg.i { fill: var(--ink); stroke: var(--ink); }
 .leaflet-marker-icon.sel .mk { background: var(--c); color: #fff; box-shadow: 0 0 0 4px var(--sun); }
 .me-dot { background: #6B4EE6; box-shadow: 0 0 0 6px rgba(107, 78, 230, .25); }

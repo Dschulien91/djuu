@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '0.96';
+const VERSION = '0.97';
 const CONTACT = window.DJUU_CONTACT || {}; // config.js: reports and feedback stay hidden until an address is set
 // Logo on light backgrounds, as specified in the design PDF.
 const LOGO = `<span class="logo" role="img" aria-label="djuu"><span style="color:#6B4EE6">d</span><span style="color:#0E8F84">j</span><span style="color:#D6336C">u</span><span style="color:#CC6A00">u</span>
@@ -887,9 +887,9 @@ function setMapStyle(id) {
   map.attributionControl.removeAttribution(attrText(old)).addAttribution(attrText(mapStyle()));
   baseLayer.getMaplibreMap().setStyle(styleUrl(), { diff: false });
 }
-// No counted groups on the map (v0.96). In every small area of the screen one place shows its icon (the selected place,
-// own and saved places, Djuu-Tipps, then places families travel for); every other place is a small dot. The closer the zoom,
-// the smaller the areas, and from street level (16) on every place has its icon, even where icons overlap.
+// No counted groups on the map (v0.96). The selected place, saved and own places and Djuu-Tipps always show their icon;
+// in every other small area of the screen the place families travel for most shows its icon, every other place is a small
+// dot. The closer the zoom, the smaller the areas, and from street level (16) on every place has its icon, even where icons overlap.
 const dotRenderer = L.canvas({ padding: 0.3 });
 const pinLayer = L.layerGroup(), dotLayer = L.layerGroup();
 const cluster = L.layerGroup([dotLayer, pinLayer]).addTo(map);
@@ -899,17 +899,23 @@ const pinRank = p => (p.mine || p.user || store.favorites.includes(p.id) ? 200 :
 let pinOn = new Set(), dotOn = new Set();
 function thin() {
   const z = map.getZoom(), px = ZONE_PX(z), b = map.getBounds().pad(0.25), best = new Map(), dots = [];
-  const rank = m => m._p.id === state.selected ? 1e4 : m._r;
+  const pins = new Set(), taken = new Set(), rest = [], zone = ll => { const pt = map.project(ll, z); return Math.floor(pt.x / px) + ':' + Math.floor(pt.y / px); };
   for (const m of shownMk) {
     const ll = m.getLatLng();
     if (!b.contains(ll)) continue;
-    if (!px) { best.set(m, m); continue; }
-    const pt = map.project(ll, z), k = Math.floor(pt.x / px) + ':' + Math.floor(pt.y / px), cur = best.get(k);
-    if (!cur) best.set(k, m);
-    else if (rank(m) > rank(cur)) { best.set(k, m); dots.push(cur); }
+    if (!px) pins.add(m);
+    else if (m._a || m._p.id === state.selected) { pins.add(m); taken.add(zone(ll)); }
+    else rest.push(m);
+  }
+  for (const m of rest) {
+    const k = zone(m.getLatLng()), cur = best.get(k);
+    if (taken.has(k)) dots.push(m);
+    else if (!cur) best.set(k, m);
+    else if (m._r > cur._r) { best.set(k, m); dots.push(cur); }
     else dots.push(m);
   }
-  const pins = new Set(best.values()), dotSet = new Set();
+  for (const m of best.values()) pins.add(m);
+  const dotSet = new Set();
   for (const m of pinOn) if (!pins.has(m)) pinLayer.removeLayer(m);
   for (const m of pins) if (!pinOn.has(m)) pinLayer.addLayer(m);
   for (const m of dots) {
@@ -930,9 +936,9 @@ function iconFor(p, unknown, og) {
   const date = og?.id === 'events' && offerDate.get(p.id) ? pinDate(offerDate.get(p.id)) : '';
   // live state on the pin: a lift out of order (red, crossed), a pharmacy on emergency duty (green ring)
   const bad = !og && p.lift?.[0] === 'ausser_betrieb', duty = !og && !!dutyNow(p);
-  const minor = !og && minorPlace(p);
-  const g = og || groupOf(p), icon = og ? og.icon : iconOf(p), tip = !!p.f.tipp, k = g.id + icon + (unknown ? 'u' : '') + (p.mine ? 'm' : '') + (tip ? 't' : '') + (bad ? 'b' : '') + (duty ? 'd' : '') + (minor ? 'g' : '') + date;
-  return iconCache[k] || (iconCache[k] = L.divIcon({ className: '', iconSize: [44, 44], html: `<div class="mkhit"><div class="mk${minor ? ' minor' : ''}${unknown ? ' unk' : ''}${p.mine ? ' mine' : ''}${tip ? ' tip' : ''}${bad ? ' bad' : ''}${duty ? ' duty' : ''}" style="--c:${bad ? '#C92A2A' : tip ? '#0E8F84' : g.color}"><svg viewBox="0 0 24 24">${ICON[icon]}</svg>${tip ? `<span class="star">${svg('star', '')}</span>` : ''}${bad ? `<span class="badx">${svg('close', '')}</span>` : ''}</div>${date ? `<span class="mkdate">${date}</span>` : ''}</div>` }));
+  const minor = !og && minorPlace(p), fav = store.favorites.includes(p.id);
+  const g = og || groupOf(p), icon = og ? og.icon : iconOf(p), tip = !!p.f.tipp, k = g.id + icon + (unknown ? 'u' : '') + (p.mine ? 'm' : '') + (tip ? 't' : '') + (fav ? 'f' : '') + (bad ? 'b' : '') + (duty ? 'd' : '') + (minor ? 'g' : '') + date;
+  return iconCache[k] || (iconCache[k] = L.divIcon({ className: '', iconSize: [44, 44], html: `<div class="mkhit"><div class="mk${minor && !fav ? ' minor' : ''}${unknown ? ' unk' : ''}${p.mine ? ' mine' : ''}${tip ? ' tip' : ''}${fav ? ' fav' : ''}${bad ? ' bad' : ''}${duty ? ' duty' : ''}" style="--c:${bad ? '#C92A2A' : tip ? '#0E8F84' : g.color}"><svg viewBox="0 0 24 24">${ICON[icon]}</svg>${tip ? `<span class="star">${svg('star', '')}</span>` : ''}${fav ? `<span class="heart">${svg('heart', '')}</span>` : ''}${bad ? `<span class="badx">${svg('close', '')}</span>` : ''}</div>${date ? `<span class="mkdate">${date}</span>` : ''}</div>` }));
 }
 function markerFor(p, unknown, og) {
   if (!p.marker) { p.marker = L.marker([p.lat, p.lon], { title: p.name, alt: p.name }); p.marker.on('click', () => showPlace(p.id, true)); }
@@ -941,7 +947,8 @@ function markerFor(p, unknown, og) {
   const m = p.marker;
   m._p = p; m._c = !og && p.lift?.[0] === 'ausser_betrieb' ? '#C92A2A' : p.f.tipp && !og ? '#0E8F84' : (og || groupOf(p)).color;
   m._r = pinRank(p) + (unknown ? -30 : 0);
-  m.setZIndexOffset(m._r >= 100 ? 400 : 0);
+  m._a = !!(p.f.tipp || p.mine || p.user || store.favorites.includes(p.id)); // always an icon, never a dot
+  m.setZIndexOffset(store.favorites.includes(p.id) ? 600 : m._a ? 400 : 0);
   return m;
 }
 const WX_LABEL = { dry: '', fog: tl('Nebel'), rain: tl('Regen'), sleet: tl('Schneeregen'), snow: tl('Schnee'), hail: tl('Hagel'), thunderstorm: tl('Gewitter') };
@@ -1380,7 +1387,7 @@ function itemHtml(p, d, opts = {}) {
   const ot = openText(p) || (opts.hours ? `<span class="muted">${tl('Öffnungszeiten unbekannt')}</span>` : '');
   const maybe = AGE_MAYBE.has(p.id) ? `<span class="maybe">${tl('Alter: passt vermutlich')}</span>` : '';
   return `<li><button type="button" class="item" data-id="${p.id}">${badge(p)}
-    <span><h3>${esc(p.name)}${p.f.tipp ? ` <span class="tipdot" title="${tl('Djuu-Tipp')}">${svg('star', '')}</span>` : ''}</h3><span class="meta">${esc(CAT_LABEL[p.cat] || '')}${ot ? ' · ' + ot : ''}</span>${yes || maybe ? `<span class="mini">${yes}${maybe}</span>` : ''}</span>
+    <span><h3>${esc(p.name)}${p.f.tipp ? ` <span class="tipdot" title="${tl('Djuu-Tipp')}">${svg('star', '')}</span>` : ''}${store.favorites.includes(p.id) && view().type !== 'favs' ? ` <span class="favdot" title="${tl('Gemerkt')}">${svg('heart', '')}</span>` : ''}</h3><span class="meta">${esc(CAT_LABEL[p.cat] || '')}${ot ? ' · ' + ot : ''}</span>${yes || maybe ? `<span class="mini">${yes}${maybe}</span>` : ''}</span>
     <span class="dist">${fmtDist(d)}</span></button></li>`;
 }
 
@@ -3549,7 +3556,7 @@ document.addEventListener('click', async e => {
     else if (ds.tab === 'add') startWizard();
     else { stack = [{ type: 'list' }]; go({ type: ds.tab }, 'full'); setTab(ds.tab); }
   }
-  else if (ds.fav) { const i = store.favorites.indexOf(ds.fav); if (i >= 0) { store.favorites.splice(i, 1); delete store.favBy[ds.fav]; } else { store.favorites.push(ds.fav); store.favBy[ds.fav] = meId(); } save(); toast(i >= 0 ? tl('Nicht mehr gemerkt.') : tl('Gemerkt. Du findest es unter „Gemerkt“.')); renderPanel(); }
+  else if (ds.fav) { const i = store.favorites.indexOf(ds.fav); if (i >= 0) { store.favorites.splice(i, 1); delete store.favBy[ds.fav]; } else { store.favorites.push(ds.fav); store.favBy[ds.fav] = meId(); } save(); toast(i >= 0 ? tl('Nicht mehr gemerkt.') : tl('Gemerkt. Du findest es unter „Gemerkt“.')); refresh(); renderPanel(); }
   else if (ds.share) {
     const p = byId.get(ds.share), url = location.origin + location.pathname + '#' + p.id;
     if (navigator.share) navigator.share({ title: p.name, text: p.name + tl(' auf Djuu'), url }).catch(() => {});
