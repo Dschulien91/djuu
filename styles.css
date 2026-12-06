@@ -271,8 +271,6 @@ textarea { min-height: 80px; resize: vertical; }
 .mk.tip { border-color: #E0A100; box-shadow: 0 0 0 3px #FFD45C, 0 1px 5px rgba(0,0,0,.3); }
 .mk .star { position: absolute; top: -7px; right: -7px; width: 16px; height: 16px; border-radius: 50%; background: #E0A100; display: grid; place-items: center; }
 .mk .star svg { width: 10px; height: 10px; fill: #fff; stroke: #fff; stroke-width: 1.5; }
-.tipdot { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #E0A100; vertical-align: -2px; margin-left: 2px; }
-.tipdot svg { width: 11px; height: 11px; fill: #fff; stroke: #fff; stroke-width: 1.5; }
 .tipbanner { display: flex; gap: 12px; align-items: flex-start; margin-top: 14px; padding: 14px; border-radius: 18px; background: color-mix(in srgb, #FFD45C 34%, var(--surface)); color: var(--ink); }
 .tipbanner svg.i { width: 24px; height: 24px; fill: #E0A100; stroke: #E0A100; flex: none; }
 .tipbanner b { display: block; font: 600 15px var(--font-display); }
@@ -412,10 +410,18 @@ h2, h3, h4, .ph h2, .item h3, .pinmain h3, .sec h4, .stylesec { font-family: var
 .mk .heart { position: absolute; top: -7px; right: -7px; width: 16px; height: 16px; border-radius: 50%; background: #D6336C; display: grid; place-items: center; }
 .mk .heart svg { width: 10px; height: 10px; fill: #fff; stroke: #fff; stroke-width: 1.5; }
 .mk.fav.tip .star { right: auto; left: -7px; }
-.tipdot { background: var(--sun); }
-.tipdot svg { fill: var(--ink); stroke: var(--ink); }
-.favdot { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: #D6336C; vertical-align: -2px; margin-left: 2px; }
-.favdot svg { width: 11px; height: 11px; fill: #fff; stroke: #fff; stroke-width: 1.5; }
+/* places without a zone of their own, from district zoom on (see thin in app.js) */
+.mkhit.mini { width: 28px; height: 28px; }
+.mk.mini { width: 18px; height: 18px; border-width: 1.5px; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+.mk.mini svg { width: 10px; height: 10px; }
+/* marks on the place symbol in lists and the map card, like on the pins: star (Djuu-Tipp) top right, heart (saved) top right, with both the star moves left */
+.badge { position: relative; }
+.badge .bstar, .badge .bheart { position: absolute; top: -5px; right: -5px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; box-shadow: 0 0 0 2px var(--surface); }
+.badge .bstar { background: var(--sun); }
+.badge .bstar svg { width: 11px; height: 11px; fill: var(--ink); stroke: var(--ink); stroke-width: 1.5; }
+.badge .bheart { background: #D6336C; }
+.badge .bheart svg { width: 11px; height: 11px; fill: #fff; stroke: #fff; stroke-width: 1.5; }
+.badge.tip.fav .bstar { right: auto; left: -5px; }
 .tipbanner svg.i { fill: var(--ink); stroke: var(--ink); }
 .leaflet-marker-icon.sel .mk { background: var(--c); color: #fff; box-shadow: 0 0 0 4px var(--sun); }
 .me-dot { background: #6B4EE6; box-shadow: 0 0 0 6px rgba(107, 78, 230, .25); }

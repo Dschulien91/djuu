@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '0.97';
+const VERSION = '0.98';
 const CONTACT = window.DJUU_CONTACT || {}; // config.js: reports and feedback stay hidden until an address is set
 // Logo on light backgrounds, as specified in the design PDF.
 const LOGO = `<span class="logo" role="img" aria-label="djuu"><span style="color:#6B4EE6">d</span><span style="color:#0E8F84">j</span><span style="color:#D6336C">u</span><span style="color:#CC6A00">u</span>
@@ -458,6 +458,12 @@ const distLine = m => !state.me ? '' : `<span>${fmtDist(m)}${m <= 3000 ? ` · ${
 const groupOf = p => GROUP_OF[p.cat] || GROUPS[0];
 const iconOf = p => CAT_ICON[p.cat] || groupOf(p).icon;
 const badge = (p, cls = 'badge') => `<span class="${cls}" style="--c:${groupOf(p).color}">${svg(iconOf(p), '')}</span>`;
+// list rows and the map card: the place symbol carries the same marks as its pin, star for a Djuu-Tipp, heart when saved
+// (no heart inside Gemerkt, where every place is saved)
+const markedBadge = p => {
+  const tip = !!p.f.tipp, fav = store.favorites.includes(p.id) && view().type !== 'favs';
+  return `<span class="badge${tip ? ' tip' : ''}${fav ? ' fav' : ''}" style="--c:${groupOf(p).color}">${svg(iconOf(p), '')}${tip ? `<span class="bstar" title="${tl('Djuu-Tipp')}">${svg('star', '')}<span class="sr">${tl('Djuu-Tipp')}</span></span>` : ''}${fav ? `<span class="bheart" title="${tl('Gemerkt')}">${svg('heart', '')}<span class="sr">${tl('Gemerkt')}</span></span>` : ''}</span>`;
+};
 const origin = () => state.area.type === 'radius' && state.area.center !== 'me' ? state.area.center : state.me || [map.getCenter().lat, map.getCenter().lng];
 
 // entries for a place: this phone's own plus the approved ones of everyone (community.js); reviews alike
@@ -888,9 +894,10 @@ function setMapStyle(id) {
   baseLayer.getMaplibreMap().setStyle(styleUrl(), { diff: false });
 }
 // No counted groups on the map (v0.96). The selected place, saved and own places and Djuu-Tipps always show their icon;
-// in every other small area of the screen the place families travel for most shows its icon, every other place is a small
-// dot. The closer the zoom, the smaller the areas, and from street level (16) on every place has its icon, even where icons overlap.
-const dotRenderer = L.canvas({ padding: 0.3 });
+// in every other small area of the screen the place families travel for most shows its icon. The others stay hidden while
+// the whole city is in view (calm first look) and appear as small icons from district zoom (15) on, so nothing nearby is
+// missing; from street level (16) on every place has its full icon, even where icons overlap. (v0.98)
+const MINI_FROM = 15;
 const pinLayer = L.layerGroup(), dotLayer = L.layerGroup();
 const cluster = L.layerGroup([dotLayer, pinLayer]).addTo(map);
 const ZONE_PX = z => z >= 16 ? 0 : z >= 15 ? 48 : z >= 14 ? 64 : 80;
@@ -918,16 +925,20 @@ function thin() {
   const dotSet = new Set();
   for (const m of pinOn) if (!pins.has(m)) pinLayer.removeLayer(m);
   for (const m of pins) if (!pinOn.has(m)) pinLayer.addLayer(m);
-  for (const m of dots) {
-    const d = m._dot || (m._dot = L.circleMarker(m.getLatLng(), { renderer: dotRenderer, interactive: false, radius: 3.5, weight: 1, color: '#fff', fillOpacity: 0.6, fillColor: m._c }));
-    if (d.options.fillColor !== m._c) d.setStyle({ fillColor: m._c });
-    dotSet.add(d);
-  }
+  if (z >= MINI_FROM) for (const m of dots) dotSet.add(miniFor(m));
   for (const d of dotOn) if (!dotSet.has(d)) dotLayer.removeLayer(d);
   for (const d of dotSet) if (!dotOn.has(d)) dotLayer.addLayer(d);
   pinOn = pins; dotOn = dotSet;
 }
 map.on('moveend', thin);
+// the small icon of a place that has no zone of its own (tappable like a pin)
+const miniIcons = {};
+function miniFor(m) {
+  const k = m._c + m._ic, icon = miniIcons[k] || (miniIcons[k] = L.divIcon({ className: '', iconSize: [28, 28], html: `<div class="mkhit mini"><div class="mk mini" style="--c:${m._c}"><svg viewBox="0 0 24 24">${ICON[m._ic]}</svg></div></div>` }));
+  if (!m._mini) { m._mini = L.marker(m.getLatLng(), { icon, title: m._p.name, alt: m._p.name, zIndexOffset: -200 }); m._mini.on('click', () => showPlace(m._p.id, true)); }
+  else if (m._mini.options.icon !== icon) m._mini.setIcon(icon);
+  return m._mini;
+}
 const iconCache = {};
 // events on the map carry their date (the first one in the chosen time) on the pin
 let offerDate = new Map();
@@ -945,7 +956,7 @@ function markerFor(p, unknown, og) {
   const icon = iconFor(p, unknown, og);
   if (p.marker.options.icon !== icon) p.marker.setIcon(icon);
   const m = p.marker;
-  m._p = p; m._c = !og && p.lift?.[0] === 'ausser_betrieb' ? '#C92A2A' : p.f.tipp && !og ? '#0E8F84' : (og || groupOf(p)).color;
+  m._p = p; m._ic = og ? og.icon : iconOf(p); m._c = !og && p.lift?.[0] === 'ausser_betrieb' ? '#C92A2A' : p.f.tipp && !og ? '#0E8F84' : (og || groupOf(p)).color;
   m._r = pinRank(p) + (unknown ? -30 : 0);
   m._a = !!(p.f.tipp || p.mine || p.user || store.favorites.includes(p.id)); // always an icon, never a dot
   m.setZIndexOffset(store.favorites.includes(p.id) ? 600 : m._a ? 400 : 0);
@@ -1386,8 +1397,8 @@ function itemHtml(p, d, opts = {}) {
     .concat(chipAttrs(p).map(a => `<span>${esc(a.label)}</span>`)).join('');
   const ot = openText(p) || (opts.hours ? `<span class="muted">${tl('Öffnungszeiten unbekannt')}</span>` : '');
   const maybe = AGE_MAYBE.has(p.id) ? `<span class="maybe">${tl('Alter: passt vermutlich')}</span>` : '';
-  return `<li><button type="button" class="item" data-id="${p.id}">${badge(p)}
-    <span><h3>${esc(p.name)}${p.f.tipp ? ` <span class="tipdot" title="${tl('Djuu-Tipp')}">${svg('star', '')}</span>` : ''}${store.favorites.includes(p.id) && view().type !== 'favs' ? ` <span class="favdot" title="${tl('Gemerkt')}">${svg('heart', '')}</span>` : ''}</h3><span class="meta">${esc(CAT_LABEL[p.cat] || '')}${ot ? ' · ' + ot : ''}</span>${yes || maybe ? `<span class="mini">${yes}${maybe}</span>` : ''}</span>
+  return `<li><button type="button" class="item" data-id="${p.id}">${markedBadge(p)}
+    <span><h3>${esc(p.name)}</h3><span class="meta">${esc(CAT_LABEL[p.cat] || '')}${ot ? ' · ' + ot : ''}</span>${yes || maybe ? `<span class="mini">${yes}${maybe}</span>` : ''}</span>
     <span class="dist">${fmtDist(d)}</span></button></li>`;
 }
 
@@ -1407,8 +1418,8 @@ function cardView(id) {
   const p = byId.get(id), d = dist(origin(), [p.lat, p.lon]), fav = store.favorites.includes(id), ot = openText(p);
   const yes = liveChip(p) + [...p.tags].filter(t => PROP_TAGS.has(t)).slice(0, 2).map(t => `<span>${esc(TAG_LABEL[t])}</span>`).concat(dogChip(dogOf(p)) || [])
     .concat(chipAttrs(p).map(a => `<span>${esc(a.label)}</span>`)).concat(!TRANSIT_CATS.has(p.cat) && liftWarn([p.lat, p.lon]) ? [`<span class="livechip bad">${tl('Aufzug außer Betrieb')}</span>`] : []).join('');
-  return `<div class="pincard"><button type="button" class="pinmain" data-detail="${id}">${badge(p)}
-      <span><h3>${esc(p.name)}${p.f.tipp ? ` <span class="tipdot" title="${tl('Djuu-Tipp')}">${svg('star', '')}</span>` : ''}</h3>
+  return `<div class="pincard"><button type="button" class="pinmain" data-detail="${id}">${markedBadge(p)}
+      <span><h3>${esc(p.name)}</h3>
       <span class="meta">${esc(CAT_LABEL[p.cat] || '')}${ot ? ' · ' + ot : ''}${state.me ? ' · ' + fmtDist(d) : ''}</span>${yes ? `<span class="mini">${yes}</span>` : ''}</span></button>
     <button type="button" class="round" data-home="peek" aria-label="${tl('Schließen')}">${svg('close')}</button></div>
     <div class="pinacts"><a class="btn primary" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=walking" target="_blank" rel="noopener">${svg('route')}${tl('Route')}</a>
