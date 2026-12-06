@@ -832,7 +832,6 @@ window.DJUU_I18N.en = {
   '{n} J.': '{n} yrs',
   'ab {age}': 'from {age}',
   'bis {age}': 'up to {age}',
-  '{n} Orte': '{n} places',
   'Mindestens 3 Ecken': 'At least 3 corners',
   'Ecke gesetzt.': 'corner set.',
   'Ecken gesetzt.': 'corners set.',

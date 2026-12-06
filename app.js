@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '0.95';
+const VERSION = '0.96';
 const CONTACT = window.DJUU_CONTACT || {}; // config.js: reports and feedback stay hidden until an address is set
 // Logo on light backgrounds, as specified in the design PDF.
 const LOGO = `<span class="logo" role="img" aria-label="djuu"><span style="color:#6B4EE6">d</span><span style="color:#0E8F84">j</span><span style="color:#D6336C">u</span><span style="color:#CC6A00">u</span>
@@ -887,19 +887,41 @@ function setMapStyle(id) {
   map.attributionControl.removeAttribution(attrText(old)).addAttribution(attrText(mapStyle()));
   baseLayer.getMaplibreMap().setStyle(styleUrl(), { diff: false });
 }
-const cluster = L.markerClusterGroup({
-  // group markers only when the whole city is in view; from district level on every place is its own (smaller) dot
-  chunkedLoading: true, showCoverageOnHover: false, disableClusteringAtZoom: 16, spiderfyOnMaxZoom: false,
-  maxClusterRadius: z => z <= 13 ? 50 : 34,
-  iconCreateFunction: c => {
-    const n = c.getChildCount(), size = n < 50 ? '' : n < 300 ? 'm' : 'l';
-    return L.divIcon({ html: `<div class="mkhit"><div class="cluster ${size}" aria-hidden="true">${n < 1000 ? n : Math.round(n / 100) / 10 + 'k'}</div><span class="sr">${esc(tl('{n} Orte', { n: nf.format(n) }))}</span></div>`, className: '', iconSize: [44, 44] });
-  },
-});
-map.addLayer(cluster);
-// compact markers until street level, so single dots stay readable without clustering
-const zoomClass = () => { const c = map.getContainer().classList; c.toggle('zs', map.getZoom() < 15); c.toggle('zd', map.getZoom() < 14); };
-map.on('zoomend', zoomClass); zoomClass();
+// No counted groups on the map (v0.96). In every small area of the screen one place shows its icon (the selected place,
+// own and saved places, Djuu-Tipps, then places families travel for); every other place is a small dot. The closer the zoom,
+// the smaller the areas, and from street level (16) on every place has its icon, even where icons overlap.
+const dotRenderer = L.canvas({ padding: 0.3 });
+const pinLayer = L.layerGroup(), dotLayer = L.layerGroup();
+const cluster = L.layerGroup([dotLayer, pinLayer]).addTo(map);
+const ZONE_PX = z => z >= 16 ? 0 : z >= 15 ? 48 : z >= 14 ? 64 : 80;
+const RANK_CAT = { indoor: 40, abenteuer: 40, tierhof: 40, baden: 35, museum: 30, ausflugsziel: 30, spielhaus: 30, spielplatz: 22, park: 18, kita: 1 };
+const pinRank = p => (p.mine || p.user || store.favorites.includes(p.id) ? 200 : 0) + (p.f.tipp ? 100 : 0) + (minorPlace(p) ? -50 : 0) + (RANK_CAT[p.cat] ?? 10);
+let pinOn = new Set(), dotOn = new Set();
+function thin() {
+  const z = map.getZoom(), px = ZONE_PX(z), b = map.getBounds().pad(0.25), best = new Map(), dots = [];
+  const rank = m => m._p.id === state.selected ? 1e4 : m._r;
+  for (const m of shownMk) {
+    const ll = m.getLatLng();
+    if (!b.contains(ll)) continue;
+    if (!px) { best.set(m, m); continue; }
+    const pt = map.project(ll, z), k = Math.floor(pt.x / px) + ':' + Math.floor(pt.y / px), cur = best.get(k);
+    if (!cur) best.set(k, m);
+    else if (rank(m) > rank(cur)) { best.set(k, m); dots.push(cur); }
+    else dots.push(m);
+  }
+  const pins = new Set(best.values()), dotSet = new Set();
+  for (const m of pinOn) if (!pins.has(m)) pinLayer.removeLayer(m);
+  for (const m of pins) if (!pinOn.has(m)) pinLayer.addLayer(m);
+  for (const m of dots) {
+    const d = m._dot || (m._dot = L.circleMarker(m.getLatLng(), { renderer: dotRenderer, interactive: false, radius: 3.5, weight: 1, color: '#fff', fillOpacity: 0.6, fillColor: m._c }));
+    if (d.options.fillColor !== m._c) d.setStyle({ fillColor: m._c });
+    dotSet.add(d);
+  }
+  for (const d of dotOn) if (!dotSet.has(d)) dotLayer.removeLayer(d);
+  for (const d of dotSet) if (!dotOn.has(d)) dotLayer.addLayer(d);
+  pinOn = pins; dotOn = dotSet;
+}
+map.on('moveend', thin);
 const iconCache = {};
 // events on the map carry their date (the first one in the chosen time) on the pin
 let offerDate = new Map();
@@ -916,7 +938,11 @@ function markerFor(p, unknown, og) {
   if (!p.marker) { p.marker = L.marker([p.lat, p.lon], { title: p.name, alt: p.name }); p.marker.on('click', () => showPlace(p.id, true)); }
   const icon = iconFor(p, unknown, og);
   if (p.marker.options.icon !== icon) p.marker.setIcon(icon);
-  return p.marker;
+  const m = p.marker;
+  m._p = p; m._c = !og && p.lift?.[0] === 'ausser_betrieb' ? '#C92A2A' : p.f.tipp && !og ? '#0E8F84' : (og || groupOf(p)).color;
+  m._r = pinRank(p) + (unknown ? -30 : 0);
+  m.setZIndexOffset(m._r >= 100 ? 400 : 0);
+  return m;
 }
 const WX_LABEL = { dry: '', fog: tl('Nebel'), rain: tl('Regen'), sleet: tl('Schneeregen'), snow: tl('Schnee'), hail: tl('Hagel'), thunderstorm: tl('Gewitter') };
 let WX = null;
@@ -1130,13 +1156,9 @@ function refresh() {
     for (const p of last.match) want.add(markerFor(p, false, og));
     if (state.showUnknown) for (const p of last.unknown) want.add(markerFor(p, true, og));
   }
-  // only the difference goes in and out of the cluster layer (a full rebuild of 22,000 markers took ~170 ms per tap)
-  const drop = [], add = [];
-  for (const m of shownMk) if (!want.has(m)) drop.push(m);
-  for (const m of want) if (!shownMk.has(m)) add.push(m);
-  if (drop.length > shownMk.size / 2) { cluster.clearLayers(); cluster.addLayers([...want]); }
-  else { if (drop.length) cluster.removeLayers(drop); if (add.length) cluster.addLayers(add); }
+  // only what is on screen goes onto the map, and only the difference to before (see thin)
   shownMk = want;
+  thin();
   renderTop();
   if (['list', 'filters'].includes(view().type) || (view().type === 'search' && (ASK.wo || ASK.fi) && !state.sq && !ASK.u)) renderPanel();
 }
@@ -1370,6 +1392,7 @@ function showPlace(id, fromMap) {
   else go({ type: 'detail', id }, desktop() ? 'full' : 'half');
   if (state.selected) byId.get(state.selected)?.marker?._icon?.classList.remove('sel');
   state.selected = id;
+  thin(); // the selected place always shows its icon
   setTimeout(() => p.marker?._icon?.classList.add('sel'), 50);
 }
 // small card for a tapped pin: the map stays visible, a tap opens the full page
@@ -3640,21 +3663,35 @@ document.addEventListener('input', e => {
   $('#panel').addEventListener('pointercancel', () => { y0 = null; });
 })();
 
+// center: true moves the map to me (zoom 16); a function decides it with my position (used at start)
 function locate(center) {
-  if (!navigator.geolocation) { if (center) toast(tl('Standort wird von diesem Gerät nicht unterstützt.')); return; }
-  if (locate.watching) { if (center && state.me) map.setView(state.me, 16); return; }
+  if (!navigator.geolocation) { if (center === true) toast(tl('Standort wird von diesem Gerät nicht unterstützt.')); return; }
+  if (locate.watching) { if (center === true && state.me) map.setView(state.me, 16); return; }
   let first = true;
   navigator.geolocation.watchPosition(pos => {
     locate.watching = true;
     state.me = [pos.coords.latitude, pos.coords.longitude];
     $('#locate').classList.add('on');
-    if (first && center) map.setView(state.me, 16);
+    if (first && typeof center === 'function') center(state.me);
+    else if (first && center) map.setView(state.me, 16);
     if (!meMarker) meMarker = L.marker(state.me, { interactive: false, icon: L.divIcon({ className: '', iconSize: [18, 18], html: '<div class="me-dot"></div>' }) }).addTo(map);
     else meMarker.setLatLng(state.me);
     if (state.area.type === 'radius' && state.area.center === 'me') { drawArea(); refresh(); }
     if (first || ['list', 'sos'].includes(view().type)) renderPanel();
     first = false;
-  }, () => { if (center) toast(tl('Standort nicht verfügbar. Bitte im Browser erlauben.')); }, { enableHighAccuracy: true, maximumAge: 30000 });
+  }, () => { if (center === true) toast(tl('Standort nicht verfügbar. Bitte im Browser erlauben.')); }, { enableHighAccuracy: true, maximumAge: 30000 });
+}
+// v0.96: the map opens on the family's own part of town at district zoom: Zuhause, and where they are when the browser
+// already allows the location (never asks for it). Without either it stays on the whole city.
+const NEAR_HH = L.latLngBounds([53.35, 9.65], [53.8, 10.35]);
+function startNear() {
+  let moved = false;
+  map.once('dragstart', () => { moved = true; });
+  const h = homeOf();
+  if (h && NEAR_HH.contains([h.lat, h.lon])) map.setView([h.lat, h.lon], 15, { animate: false });
+  navigator.permissions?.query({ name: 'geolocation' }).then(st => {
+    if (st.state === 'granted') locate(me => { if (!moved && NEAR_HH.contains(me)) map.setView(me, 15); });
+  }).catch(() => { /* no permissions API: stay where we are */ });
 }
 setInterval(() => { if ([...state.filters].some(f => f === 'jetzt' || ATTR[f]?.live)) refresh(); }, 60000); // opening hours and duty windows move on
 new ResizeObserver(() => document.documentElement.style.setProperty('--top-h', $('#topbar').offsetHeight + 'px')).observe($('#topbar'));
@@ -3730,6 +3767,7 @@ $('#panelBody').innerHTML = `<div class="ph"><h2>${tl('Lade Orte …')}</h2></di
     if (typeof commStart === 'function') commStart(); // approved entries of everyone (kept copy at once, news from the server later)
     addUserPlaces();
     if (store.area && store.area.type) { state.area = store.area; drawArea(); if (state.area.center === 'me') locate(false); }
+    else if (!/^#(dj_|u_|o=)/.test(location.hash) && !byId.has(location.hash.slice(1))) startNear();
     refresh();
     renderPanel();
     hideSplash();

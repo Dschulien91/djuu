@@ -1,9 +1,9 @@
 // Djuu service worker v0.31: app shell and data work offline, map tiles need network.
 // Updates arrive at once: every file is checked with the server (no-cache = a quick 304 when unchanged), the cache is only the offline fallback
 // (the places data: kept copy first, see STALE_OK).
-const CACHE = 'djuu-0.95';
+const CACHE = 'djuu-0.96';
 const SHELL = ['./', 'index.html', 'legal.html', 'styles.css', 'i18n/i18n.js', 'i18n/en.js', 'config.js', 'app.js', 'ask.js', 'family.js', 'sync.js', 'wir.js', 'looks.js', 'cal.js', 'lists.js', 'push.js', 'community.js', 'vendor/fonts/fonts.css', 'vendor/fonts/fredoka-latin.woff2', 'vendor/fonts/nunito-latin.woff2', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
-  'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/leaflet-maplibre-gl.js', 'vendor/leaflet.markercluster.js', 'vendor/MarkerCluster.css',
+  'vendor/leaflet.js', 'vendor/leaflet.css', 'vendor/maplibre-gl.js', 'vendor/maplibre-gl.css', 'vendor/leaflet-maplibre-gl.js',
   'data/places.json', 'data/geo.json']; // data/offers.json is only the fallback copy: cached when it is really used
 
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
