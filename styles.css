@@ -410,6 +410,13 @@ h2, h3, h4, .ph h2, .item h3, .pinmain h3, .sec h4, .stylesec { font-family: var
 .mk .heart { position: absolute; top: -7px; right: -7px; width: 16px; height: 16px; border-radius: 50%; background: #D6336C; display: grid; place-items: center; }
 .mk .heart svg { width: 10px; height: 10px; fill: #fff; stroke: #fff; stroke-width: 1.5; }
 .mk.fav.tip .star { right: auto; left: -7px; }
+/* Meine Orte on the map (drawMyPlaces): dark pin with the name; "approx" = only the postcode is known */
+.myplace { position: relative; width: 34px; height: 34px; border-radius: 11px; background: var(--ink); color: #fff; display: grid; place-items: center; border: 2.5px solid #fff; box-shadow: 0 2px 8px rgba(0,0,0,.35); }
+.myplace svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.1; stroke-linecap: round; stroke-linejoin: round; }
+.myplace.approx { background: #fff; color: var(--ink); border: 2px dashed var(--ink); }
+.mylabel { position: absolute; top: 36px; left: 50%; transform: translateX(-50%); white-space: nowrap; background: var(--ink); color: #fff; font: 700 12px var(--font-body); padding: 2px 8px; border-radius: 999px; box-shadow: var(--shadow-sm); }
+.myplace.approx .mylabel { background: #fff; color: var(--ink); }
+.mylabel small { font-weight: 600; opacity: .75; }
 /* places without a zone of their own, from district zoom on (see thin in app.js) */
 .mkhit.mini { width: 28px; height: 28px; }
 .mk.mini { width: 18px; height: 18px; border-width: 1.5px; box-shadow: 0 1px 3px rgba(0,0,0,.25); }

@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '0.98';
+const VERSION = '0.99';
 const CONTACT = window.DJUU_CONTACT || {}; // config.js: reports and feedback stay hidden until an address is set
 // Logo on light backgrounds, as specified in the design PDF.
 const LOGO = `<span class="logo" role="img" aria-label="djuu"><span style="color:#6B4EE6">d</span><span style="color:#0E8F84">j</span><span style="color:#D6336C">u</span><span style="color:#CC6A00">u</span>
@@ -931,6 +931,27 @@ function thin() {
   pinOn = pins; dotOn = dotSet;
 }
 map.on('moveend', thin);
+// Meine Orte (Zuhause, Kita, Arbeit …) on the map, always, to find one's way: a dark pin with the name. A place saved
+// only with its postcode sits at the middle of that postcode, so it is drawn as "about here" (dashed ring, light pin)
+// until a point is set on the map in Wir › Meine Orte. Not tappable: taps go to the places below.
+const myLayer = L.layerGroup().addTo(map);
+let myKey = '';
+const plzAt = plz => GEO.plz.find(x => x[0] === plz);
+const placeExact = p => { const g = plzAt(p.plz); return !g || Math.abs(p.lat - g[1]) > 1e-6 || Math.abs(p.lon - g[2]) > 1e-6; };
+function drawMyPlaces() {
+  if (!GEO.plz.length) return; // postcodes not loaded yet: loadGeo draws them
+  const own = savedPlaces().map(p => ({ name: tl(p.name), lat: p.lat, lon: p.lon, exact: placeExact(p), icon: typeof placeIcon === 'function' ? placeIcon(p.name) : 'pin' }));
+  const h = store.ev?.home;
+  if (!own.length && h?.lat && !(typeof auth !== 'undefined' && auth?.family)) own.push({ name: tl('Zuhause'), lat: h.lat, lon: h.lon, exact: false, icon: 'house' });
+  const key = JSON.stringify(own);
+  if (key === myKey) return;
+  myKey = key; myLayer.clearLayers();
+  for (const p of own) {
+    if (!p.exact) myLayer.addLayer(L.circle([p.lat, p.lon], { radius: 400, interactive: false, color: '#1F1B4D', weight: 1.5, opacity: 0.55, dashArray: '4 6', fillColor: '#1F1B4D', fillOpacity: 0.04 }));
+    myLayer.addLayer(L.marker([p.lat, p.lon], { interactive: false, keyboard: false, zIndexOffset: 900, icon: L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17],
+      html: `<div class="myplace${p.exact ? '' : ' approx'}">${svg(p.icon, '')}<span class="mylabel">${esc(p.name)}${p.exact ? '' : ` <small>${tl('ungefähr')}</small>`}</span></div>` }) }));
+  }
+}
 // the small icon of a place that has no zone of its own (tappable like a pin)
 const miniIcons = {};
 function miniFor(m) {
@@ -1177,6 +1198,7 @@ function refresh() {
   // only what is on screen goes onto the map, and only the difference to before (see thin)
   shownMk = want;
   thin();
+  drawMyPlaces();
   renderTop();
   if (['list', 'filters'].includes(view().type) || (view().type === 'search' && (ASK.wo || ASK.fi) && !state.sq && !ASK.u)) renderPanel();
 }
@@ -3684,7 +3706,8 @@ document.addEventListener('input', e => {
 // center: true moves the map to me (zoom 16); a function decides it with my position (used at start)
 function locate(center) {
   if (!navigator.geolocation) { if (center === true) toast(tl('Standort wird von diesem Gerät nicht unterstützt.')); return; }
-  if (locate.watching) { if (center === true && state.me) map.setView(state.me, 16); return; }
+  if (locate.started) { if (center === true) { if (state.me) map.setView(state.me, 16); else locate.pending = true; } return; }
+  locate.started = true;
   let first = true;
   navigator.geolocation.watchPosition(pos => {
     locate.watching = true;
@@ -3692,12 +3715,13 @@ function locate(center) {
     $('#locate').classList.add('on');
     if (first && typeof center === 'function') center(state.me);
     else if (first && center) map.setView(state.me, 16);
-    if (!meMarker) meMarker = L.marker(state.me, { interactive: false, icon: L.divIcon({ className: '', iconSize: [18, 18], html: '<div class="me-dot"></div>' }) }).addTo(map);
+    if (locate.pending) { locate.pending = false; map.setView(state.me, 16); }
+    if (!meMarker) meMarker = L.marker(state.me, { interactive: false, keyboard: false, zIndexOffset: 1000, icon: L.divIcon({ className: '', iconSize: [18, 18], html: '<div class="me-dot"></div>' }) }).addTo(map);
     else meMarker.setLatLng(state.me);
     if (state.area.type === 'radius' && state.area.center === 'me') { drawArea(); refresh(); }
     if (first || ['list', 'sos'].includes(view().type)) renderPanel();
     first = false;
-  }, () => { if (center === true) toast(tl('Standort nicht verfügbar. Bitte im Browser erlauben.')); }, { enableHighAccuracy: true, maximumAge: 30000 });
+  }, () => { if (!locate.watching) locate.started = false; if (center === true || locate.pending) { locate.pending = false; toast(tl('Standort nicht verfügbar. Bitte im Browser erlauben.')); } }, { enableHighAccuracy: true, maximumAge: 30000 });
 }
 // v0.96: the map opens on the family's own part of town at district zoom: Zuhause, and where they are when the browser
 // already allows the location (never asks for it). Without either it stays on the whole city.
@@ -3707,9 +3731,11 @@ function startNear() {
   map.once('dragstart', () => { moved = true; });
   const h = homeOf();
   if (h && NEAR_HH.contains([h.lat, h.lon])) map.setView([h.lat, h.lon], 15, { animate: false });
-  navigator.permissions?.query({ name: 'geolocation' }).then(st => {
-    if (st.state === 'granted') locate(me => { if (!moved && NEAR_HH.contains(me)) map.setView(me, 15); });
-  }).catch(() => { /* no permissions API: stay where we are */ });
+  locateIfAllowed(me => { if (!moved && NEAR_HH.contains(me)) map.setView(me, 15); });
+}
+// v0.99: my position is always on the map when the browser already allows it (it never asks by itself)
+function locateIfAllowed(center = false) {
+  navigator.permissions?.query({ name: 'geolocation' }).then(st => { if (st.state === 'granted') locate(center); }).catch(() => { /* no permissions API */ });
 }
 setInterval(() => { if ([...state.filters].some(f => f === 'jetzt' || ATTR[f]?.live)) refresh(); }, 60000); // opening hours and duty windows move on
 new ResizeObserver(() => document.documentElement.style.setProperty('--top-h', $('#topbar').offsetHeight + 'px')).observe($('#topbar'));
@@ -3786,10 +3812,11 @@ $('#panelBody').innerHTML = `<div class="ph"><h2>${tl('Lade Orte …')}</h2></di
     addUserPlaces();
     if (store.area && store.area.type) { state.area = store.area; drawArea(); if (state.area.center === 'me') locate(false); }
     else if (!/^#(dj_|u_|o=)/.test(location.hash) && !byId.has(location.hash.slice(1))) startNear();
+    if (!locate.started) locateIfAllowed();
     refresh();
     renderPanel();
     hideSplash();
-    loadGeo();
+    loadGeo().then(drawMyPlaces);
     (window.requestIdleCallback || setTimeout)(searchIndex); // first search answers at once
     const hash = location.hash.slice(1);
     if (byId.has(hash)) { const p = byId.get(hash); map.setView([p.lat, p.lon], 17); showPlace(hash); }

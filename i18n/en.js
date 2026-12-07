@@ -196,6 +196,10 @@ window.DJUU_I18N.en = {
   'Laut Anbieter:': 'According to the provider:', 'Wo': 'Where', 'von dir': 'from you', 'Auf der Karte': 'On the map', 'Kosten und Anmeldung': 'Cost and booking',
   'Preis beim Anbieter': 'Price: see provider', 'Zum Anbieter': 'Go to provider',
   'Angaben vom Anbieter, ohne Gewähr. Änderungen und Absagen erfährst du dort.': 'Details from the provider, without guarantee. Changes and cancellations are announced there.',
+  'ungefähr': 'approx.', 'Punkt auf der Karte': 'Point on the map', 'Punkt entfernen': 'Remove point', 'Punkt auf der Karte setzen (freiwillig)': 'Set a point on the map (optional)',
+  'Tippe auf die Karte oder schiebe den Punkt an die richtige Stelle. So siehst du den Ort genau auf der Karte.': 'Tap the map or drag the point to the right spot. Then you see the place exactly on the map.',
+  'Bitte einen Punkt in Hamburg wählen.': 'Please choose a point in Hamburg.',
+  'Wir speichern nur die Postleitzahl. Eine genaue Adresse und ein Punkt auf der Karte sind freiwillig. Orte sind privat, bis du sie teilst.': 'We only store the postcode. An exact address and a point on the map are optional. Places stay private until you share them.',
   'Gemerkt': 'Saved', 'Nur auf diesem Gerät gespeichert': 'Saved on this device only', 'in den Kalender': 'to calendar', 'Vorbei oder nicht mehr gefunden': 'Over or no longer listed',
   // holidays page
   'Noch bis': 'Until', 'In': 'In', 'Tagen, ab': 'days, from', 'Ideen für ': 'Ideas for ', 'Ideen für die freien Tage': 'Ideas for the days off', 'Keine Ferientermine bekannt.': 'No school holiday dates known.',
@@ -456,7 +460,6 @@ window.DJUU_I18N.en = {
   'Damit findest du Termine und Kurse in der Nähe': 'To find events and classes nearby',
   'Mehr als 10 Orte werden schnell unübersichtlich.': 'More than 10 places quickly gets confusing.',
   'Von der Familie geteilt': 'Shared by family',
-  'Wir speichern nur die Postleitzahl. Eine genaue Adresse ist freiwillig. Orte sind privat, bis du sie teilst.': 'We only store the postcode. An exact address is optional. Places are private until you share them.',
   'Ort bearbeiten': 'Edit place',
   'Wie heißt der Ort?': 'What’s the place called?',
   'Name des Orts': 'Name of the place',

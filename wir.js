@@ -441,7 +441,7 @@ function dogView() {
 }
 
 // ---------- Meine Orte ----------
-const placeIcon = n => /zuhause|home/i.test(n) ? 'house' : /arbeit|work|büro/i.test(n) ? 'bag' : /oma|opa|tante|onkel/i.test(n) ? 'heart' : 'pin';
+const placeIcon = n => /zuhause|home/i.test(n) ? 'house' : /arbeit|work|büro/i.test(n) ? 'bag' : /kita|krippe|schule|hort|daycare|school/i.test(n) ? 'blocks' : /oma|opa|tante|onkel|grandma|grandpa/i.test(n) ? 'people' : 'pin';
 const plzName = plz => (GEO.plz.find(x => x[0] === plz) || [])[3] || '';
 function placesView() {
   const mine = store.places.filter(p => p.mine !== false), others = store.places.filter(p => p.mine === false);
@@ -453,7 +453,7 @@ function placesView() {
     ${mine.length ? `<ol class="card plist">${mine.map(card).join('')}</ol>` : ''}
     ${mine.length < 10 ? `<button type="button" class="linkbtn plus" data-placeedit="new">${svg('plus')}${tl('Ort hinzufügen')}</button>` : `<p class="note">${tl('Mehr als 10 Orte werden schnell unübersichtlich.')}</p>`}
     ${others.length ? `<div class="sec"><h4>${tl('Von der Familie geteilt')}</h4><ol class="card plist">${others.map(card).join('')}</ol></div>` : ''}
-    <p class="note">${tl('Wir speichern nur die Postleitzahl. Eine genaue Adresse ist freiwillig. Orte sind privat, bis du sie teilst.')}</p>`;
+    <p class="note">${tl('Wir speichern nur die Postleitzahl. Eine genaue Adresse und ein Punkt auf der Karte sind freiwillig. Orte sind privat, bis du sie teilst.')}</p>`;
 }
 function placeEditView() {
   const P = W.place;
@@ -467,10 +467,28 @@ function placeEditView() {
     ${P.showAddr || P.address ? `<div class="field"><label for="plAddr">${tl('Genaue Adresse (freiwillig)')}</label><input id="plAddr" maxlength="120" value="${esc(P.address)}" autocomplete="street-address"></div>`
       : `<button type="button" class="linkbtn" data-plshowaddr="1">${tl('Genaue Adresse (freiwillig)')}</button>`}
     <button type="button" class="linkbtn plus" data-plgps="1">${svg('locate')}${tl('Aktuellen Standort verwenden')}</button>
+    ${P.point ? `<div class="field"><label>${tl('Punkt auf der Karte')}</label><div class="minimap" id="plMap" aria-label="${tl('Punkt auf der Karte')}"></div>
+      <p class="note">${tl('Tippe auf die Karte oder schiebe den Punkt an die richtige Stelle. So siehst du den Ort genau auf der Karte.')}</p>
+      <button type="button" class="linkbtn" data-plpointx="1">${tl('Punkt entfernen')}</button></div>`
+      : `<button type="button" class="linkbtn" data-plpoint="1">${tl('Punkt auf der Karte setzen (freiwillig)')}</button>`}
     <div class="field"><label for="plShare">${tl('Wer sieht diesen Ort?')}</label><select id="plShare" data-plshare="1">${[['me', tl('Nur ich')], ['family', tl('Die Familie')], ['all', tl('Alle im Wir, auch Helfer:innen')]].map(([v, l]) => `<option value="${v}"${(P.shared ? (P.helpers ? 'all' : 'family') : 'me') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <p class="note">${!signedIn() ? tl('Wirkt, sobald ihr ein gemeinsames Konto habt') : P.shared && P.helpers ? tl('Gut für Kita oder Zuhause, z. B. für Babysitter:in oder Großeltern.') : P.shared ? (others.length ? `${others.map(esc).join(tl(' und '))} ${tl('sehen diesen Ort')}` : tl('Alle aus der Familie sehen diesen Ort')) : tl('Nur du siehst diesen Ort.')}</p></div>
     ${toggleRow('data-pldef="1"', P.def, tl('Standard für Suchen'), tl('Für „Umkreis“ bei den Terminen'))}
-    <div class="stick"><button type="button" class="btn big primary" data-plsave="1">${tl('Speichern')}</button>${P.id ? `<button type="button" class="btn ghost" data-pldel="1">${tl('Löschen')}</button>` : ''}</div>`;
+    <div class="stick"><button type="button" class="btn big primary" data-plsave="1">${tl('Speichern')}</button>${P.id ? `<button type="button" class="btn ghost" data-pldel="1">${tl('Löschen')}</button>` : ''}</div>${(setTimeout(mountPlaceMap), '')}`;
+}
+// the small map in the place form: tap or drag the point (no address lookup, nothing leaves the phone until saved)
+let plMap = null;
+function mountPlaceMap() {
+  const el = $('#plMap'), P = W.place;
+  if (plMap && plMap.getContainer() !== el) { plMap.remove(); plMap = null; }
+  if (!el || !P?.point || plMap) return;
+  plMap = L.map(el, { zoomControl: false, attributionControl: false, maxZoom: 19 }).setView([P.point.lat, P.point.lon], 16);
+  tintMap(L.maplibreGL({ style: styleUrl(), attribution: '' }).addTo(plMap).getMaplibreMap());
+  const pin = L.marker([P.point.lat, P.point.lon], { draggable: true, icon: L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17], html: `<div class="myplace">${svg(placeIcon($('#plName')?.value || P.name), '')}</div>` }) }).addTo(plMap);
+  const set = ll => { if (!NEAR_HH.contains(ll)) return toast(tl('Bitte einen Punkt in Hamburg wählen.')); pin.setLatLng(ll); P.point = { lat: ll.lat, lon: ll.lng }; };
+  pin.on('dragend', () => set(pin.getLatLng()));
+  plMap.on('click', e => set(e.latlng));
+  setTimeout(() => plMap && plMap.invalidateSize(), 300);
 }
 // the place form: what was typed so far, kept when the page is drawn again
 function keepPlace() {
@@ -485,10 +503,11 @@ function savePlace() {
   const g = GEO.plz.find(x => x[0] === plz);
   if (!g) return toast(tl('Bitte eine Hamburger Postleitzahl eingeben.'));
   if (P.def) for (const p of store.places) p.def = false;
-  const rec = { id: P.id || pbId(), name, plz, address: addr, lat: g[1], lon: g[2], shared: P.shared, helpers: !!P.shared && !!P.helpers, def: P.def || !store.places.some(p => p.def && p.id !== P.id), mine: true };
+  const at = P.point && NEAR_HH.contains([P.point.lat, P.point.lon]) ? [P.point.lat, P.point.lon] : [g[1], g[2]];
+  const rec = { id: P.id || pbId(), name, plz, address: addr, lat: at[0], lon: at[1], shared: P.shared, helpers: !!P.shared && !!P.helpers, def: P.def || !store.places.some(p => p.def && p.id !== P.id), mine: true };
   const i = store.places.findIndex(p => p.id === rec.id);
   if (i >= 0) store.places[i] = { ...store.places[i], ...rec }; else store.places.push(rec);
-  save(); W.place = null; toast(`${tl('Gespeichert:')} ${name}`); back();
+  save(); W.place = null; toast(`${tl('Gespeichert:')} ${name}`); back(); refresh(); // the pin on the map
 }
 
 // ---------- Was passt zu euch? (sensitive: only with consent, only on this device, never shown to others) ----------
@@ -1280,7 +1299,7 @@ document.addEventListener('click', e => {
   else if (d.kidremove) { if (!confirm(tl('Diesen Eintrag entfernen?'))) return; store.profile.kids = store.profile.kids.filter(k => k.id !== d.kidremove); save(); back(); }
   else if (d.placeedit) {
     const p = store.places.find(x => x.id === d.placeedit);
-    W.place = p ? { ...p } : { id: '', name: store.places.some(x => x.name === tl('Zuhause')) ? '' : tl('Zuhause'), plz: '', address: '', shared: false, def: !store.places.some(x => x.def) };
+    W.place = p ? { ...p, point: placeExact(p) ? { lat: p.lat, lon: p.lon } : null } : { id: '', point: null, name: store.places.some(x => x.name === tl('Zuhause')) ? '' : tl('Zuhause'), plz: '', address: '', shared: false, def: !store.places.some(x => x.def) };
     go({ type: 'wir', page: 'place' });
   }
   else if (d.pname) { W.place.name = d.pname; W.place.plz = $('#plPlz').value.trim(); renderPanel(); }
@@ -1290,11 +1309,15 @@ document.addEventListener('click', e => {
     navigator.geolocation.getCurrentPosition(p => {
       const near = GEO.plz.map(x => [dist([p.coords.latitude, p.coords.longitude], [x[1], x[2]]), x]).sort((a, b) => a[0] - b[0])[0];
       if (!near || near[0] > 15000) return toast(tl('Du bist gerade nicht in Hamburg.'));
-      W.place.name = $('#plName').value; W.place.plz = near[1][0]; renderPanel(); toast(`${tl('Postleitzahl:')} ${near[1][0]} ${near[1][3]}`);
+      W.place.name = $('#plName').value; W.place.plz = near[1][0];
+      if (W.place.point) W.place.point = { lat: p.coords.latitude, lon: p.coords.longitude }; // the point follows when it is in use
+      renderPanel(); toast(`${tl('Postleitzahl:')} ${near[1][0]} ${near[1][3]}`);
     }, () => toast(tl('Standort nicht verfügbar. Bitte im Browser erlauben.')), { timeout: 10000, maximumAge: 300000 });
   }
+  else if (d.plpoint) { keepPlace(); const g = plzAt(W.place.plz), c = g ? [g[1], g[2]] : state.me || [map.getCenter().lat, map.getCenter().lng]; W.place.point = { lat: c[0], lon: c[1] }; renderPanel(); }
+  else if (d.plpointx) { keepPlace(); W.place.point = null; renderPanel(); }
   else if (d.plsave) savePlace();
-  else if (d.pldel) { if (!confirm(tl('Diesen Ort löschen?'))) return; const wasDef = W.place.def; store.places = store.places.filter(p => p.id !== W.place.id); if (wasDef) { const n = store.places.find(p => p.mine !== false); if (n) n.def = true; } W.place = null; save(); back(); }
+  else if (d.pldel) { if (!confirm(tl('Diesen Ort löschen?'))) return; const wasDef = W.place.def; store.places = store.places.filter(p => p.id !== W.place.id); if (wasDef) { const n = store.places.find(p => p.mine !== false); if (n) n.def = true; } W.place = null; save(); back(); refresh(); }
   else if (d.fit) { const D = W.fitDraft; D.tags.has(d.fit) ? D.tags.delete(d.fit) : D.tags.add(d.fit); renderPanel(); }
   else if (d.fitsave) {
     const D = W.fitDraft;
