@@ -201,6 +201,7 @@ window.DJUU_I18N.en = {
   'Bitte einen Punkt in Hamburg wählen.': 'Please choose a point in Hamburg.',
   'Wir speichern nur die Postleitzahl. Eine genaue Adresse und ein Punkt auf der Karte sind freiwillig. Orte sind privat, bis du sie teilst.': 'We only store the postcode. An exact address and a point on the map are optional. Places stay private until you share them.',
   'Symbol': 'Symbol', 'So siehst du den Ort auf der Karte': 'How you see the place on the map', 'Familie & Freunde': 'Family & friends', 'Baby': 'Baby', 'Arzt': 'Doctor', 'Einkaufen': 'Shopping',
+  'Was hier erscheint, wählst du unter Wir › Ich & Einstellungen.': 'You choose what appears here under Wir › Me & settings.',
   'Gemerkt': 'Saved', 'Nur auf diesem Gerät gespeichert': 'Saved on this device only', 'in den Kalender': 'to calendar', 'Vorbei oder nicht mehr gefunden': 'Over or no longer listed',
   // holidays page
   'Noch bis': 'Until', 'In': 'In', 'Tagen, ab': 'days, from', 'Ideen für ': 'Ideas for ', 'Ideen für die freien Tage': 'Ideas for the days off', 'Keine Ferientermine bekannt.': 'No school holiday dates known.',

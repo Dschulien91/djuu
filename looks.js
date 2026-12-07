@@ -219,16 +219,16 @@ function newsWhen(t) {
   if (days < 7) return d.toLocaleDateString(LOCALE, { weekday: 'short' });
   return d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' });
 }
+// the news list only; what appears here is chosen in Wir › Ich & Einstellungen › Neuigkeiten in der App (v1.01: no settings button here)
 function newsView() {
   const fresh = visibleNews().filter(n => !n.read), old = visibleNews().filter(n => n.read);
   const row = n => { const [label, ic, c] = NEWS_AREAS[n.area] || NEWS_AREAS.wir;
     return `<li><button type="button" class="newsrow${n.read ? '' : ' new'}" data-news="${n.id}"><span class="newsic" style="--c:${c}">${svg(ic)}</span>
       <span class="navtx"><b>${esc(n.text)}</b><small>${esc(label)} · ${esc(newsWhen(n.at))}</small></span>${n.read ? '' : '<i class="newdot" aria-label="' + tl('neu') + '"></i>'}</button></li>`; };
-  return `<div class="ph"><button type="button" class="round" data-back="1" aria-label="${tl('Zurück')}">${svg('back')}</button><h2>${tl('Neuigkeiten')}<span class="sub">${fresh.length ? tl('{n} neu', { n: fresh.length }) : tl('Alles gelesen')}</span></h2>
-      <button type="button" class="pillbtn" data-wir="bell">${svg('gear')}${tl('Einstellungen')}</button></div>
+  return `<div class="ph"><button type="button" class="round" data-back="1" aria-label="${tl('Zurück')}">${svg('back')}</button><h2>${tl('Neuigkeiten')}<span class="sub">${fresh.length ? tl('{n} neu', { n: fresh.length }) : tl('Alles gelesen')}</span></h2></div>
     ${fresh.length ? `<div class="sec"><h4>${tl('Neu')}</h4><ol class="card plist newslist">${fresh.map(row).join('')}</ol></div>` : ''}
     ${old.length ? `<div class="sec"><h4>${tl('Früher')}</h4><ol class="card plist newslist">${old.map(row).join('')}</ol></div>` : ''}
-    ${visibleNews().length ? `<p class="note center">${tl('Tippe auf eine Meldung, um direkt dorthin zu gehen.')}</p>` : `<div class="empty"><b>${tl('Noch keine Neuigkeiten.')}</b>${tl('Hier erscheint, was in eurem Wir passiert: Einkauf, Besorgungen, Gemerktes und neue Personen. Dazu Ideen vor den Ferien.')}</div>`}`;
+    ${visibleNews().length ? `<p class="note center">${tl('Tippe auf eine Meldung, um direkt dorthin zu gehen.')} ${tl('Was hier erscheint, wählst du unter Wir › Ich & Einstellungen.')}</p>` : `<div class="empty"><b>${tl('Noch keine Neuigkeiten.')}</b>${tl('Hier erscheint, was in eurem Wir passiert: Einkauf, Besorgungen, Gemerktes und neue Personen. Dazu Ideen vor den Ferien.')}</div><p class="note center">${tl('Was hier erscheint, wählst du unter Wir › Ich & Einstellungen.')}</p>`}`;
 }
 function openNews(id) {
   const n = store.news.find(x => x.id === id); if (!n) return;
