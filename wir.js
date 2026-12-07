@@ -441,11 +441,16 @@ function dogView() {
 }
 
 // ---------- Meine Orte ----------
+// the symbols a place in Meine Orte can have (v1.00, places.icon); without a choice the name decides (placeIcon).
+// No heart and no star: on the map they mean "saved" and "Djuu-Tipp".
+const PLACE_SYMS = [['house', tl('Zuhause')], ['blocks', tl('Kita')], ['book', tl('Schule')], ['bag', tl('Arbeit')], ['people', tl('Familie & Freunde')], ['baby', tl('Baby')], ['tree', tl('Park')],
+  ['playground', tl('Spielplatz')], ['paw', tl('Hund')], ['cross', tl('Arzt')], ['tooth', tl('Zahnarzt')], ['cart', tl('Einkaufen')], ['cup', tl('Café')], ['pin', tl('Ort')]];
+const placeSym = p => PLACE_SYMS.some(([k]) => k === p.icon) ? p.icon : placeIcon(p.name || '');
 const placeIcon = n => /zuhause|home/i.test(n) ? 'house' : /arbeit|work|büro/i.test(n) ? 'bag' : /kita|krippe|schule|hort|daycare|school/i.test(n) ? 'blocks' : /oma|opa|tante|onkel|grandma|grandpa/i.test(n) ? 'people' : 'pin';
 const plzName = plz => (GEO.plz.find(x => x[0] === plz) || [])[3] || '';
 function placesView() {
   const mine = store.places.filter(p => p.mine !== false), others = store.places.filter(p => p.mine === false);
-  const card = p => `<li class="placerow"><span class="navic">${svg(placeIcon(p.name))}</span><span class="navtx"><b>${esc(tl(p.name))}</b>
+  const card = p => `<li class="placerow"><span class="navic">${svg(placeSym(p))}</span><span class="navtx"><b>${esc(tl(p.name))}</b>
       <small>${tl('PLZ')} ${esc(p.plz || '–')}${plzName(p.plz) ? ' · ' + esc(plzName(p.plz)) : ''}${p.mine === false && p.byName ? ` · ${tl('von')} ${esc(p.byName)}` : ''}</small>
       <span class="pills">${p.def ? `<span class="pill">${tl('Standard für Suchen')}</span>` : ''}${p.mine === false ? '' : p.shared ? `<span class="pill green">${p.helpers ? tl('Alle im Wir sehen ihn') : tl('Mit Familie geteilt')}</span>` : `<span class="pill grey">${tl('Nur du')}</span>`}</span></span>
       ${p.mine === false ? '' : `<button type="button" class="round sm" data-placeedit="${p.id}" aria-label="${tl('Bearbeiten')}">${svg('edit')}</button>`}</li>`;
@@ -462,6 +467,7 @@ function placeEditView() {
   return `${head(P.id ? tl('Ort bearbeiten') : tl('Ort hinzufügen'))}
     <div class="field"><label>${tl('Wie heißt der Ort?')}</label>${chipRow(PLACE_NAMES, PLACE_NAMES.find(n => n === P.name) || '', 'data-pname')}
       <input id="plName" maxlength="40" value="${esc(P.name)}" aria-label="${tl('Name des Orts')}" placeholder="${tl('z. B. Kita Mia')}"></div>
+    <div class="field"><label>${tl('Symbol')} <small class="muted">${tl('So siehst du den Ort auf der Karte')}</small></label><div class="colors" role="radiogroup">${PLACE_SYMS.map(([k, l]) => `<button type="button" role="radio" aria-checked="${placeSym(P) === k}" class="symbtn${placeSym(P) === k ? ' on' : ''}" data-plsym="${k}" aria-label="${esc(l)}" title="${esc(l)}">${svg(k)}</button>`).join('')}</div></div>
     <div class="field"><label for="plPlz">${tl('Postleitzahl')}</label><input id="plPlz" inputmode="numeric" maxlength="5" value="${esc(P.plz)}" placeholder="20253">
       <p class="note">${tl('Nur die Postleitzahl ist nötig.')}${P.plz && plzName(P.plz) ? ` ${esc(plzName(P.plz))}.` : ''}</p></div>
     ${P.showAddr || P.address ? `<div class="field"><label for="plAddr">${tl('Genaue Adresse (freiwillig)')}</label><input id="plAddr" maxlength="120" value="${esc(P.address)}" autocomplete="street-address"></div>`
@@ -484,7 +490,7 @@ function mountPlaceMap() {
   if (!el || !P?.point || plMap) return;
   plMap = L.map(el, { zoomControl: false, attributionControl: false, maxZoom: 19 }).setView([P.point.lat, P.point.lon], 16);
   tintMap(L.maplibreGL({ style: styleUrl(), attribution: '' }).addTo(plMap).getMaplibreMap());
-  const pin = L.marker([P.point.lat, P.point.lon], { draggable: true, icon: L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17], html: `<div class="myplace">${svg(placeIcon($('#plName')?.value || P.name), '')}</div>` }) }).addTo(plMap);
+  const pin = L.marker([P.point.lat, P.point.lon], { draggable: true, icon: L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 42], html: `<div class="myplace"><span>${svg(placeSym(P), '')}</span></div>` }) }).addTo(plMap);
   const set = ll => { if (!NEAR_HH.contains(ll)) return toast(tl('Bitte einen Punkt in Hamburg wählen.')); pin.setLatLng(ll); P.point = { lat: ll.lat, lon: ll.lng }; };
   pin.on('dragend', () => set(pin.getLatLng()));
   plMap.on('click', e => set(e.latlng));
@@ -504,7 +510,7 @@ function savePlace() {
   if (!g) return toast(tl('Bitte eine Hamburger Postleitzahl eingeben.'));
   if (P.def) for (const p of store.places) p.def = false;
   const at = P.point && NEAR_HH.contains([P.point.lat, P.point.lon]) ? [P.point.lat, P.point.lon] : [g[1], g[2]];
-  const rec = { id: P.id || pbId(), name, plz, address: addr, lat: at[0], lon: at[1], shared: P.shared, helpers: !!P.shared && !!P.helpers, def: P.def || !store.places.some(p => p.def && p.id !== P.id), mine: true };
+  const rec = { id: P.id || pbId(), name, plz, address: addr, icon: P.icon || '', lat: at[0], lon: at[1], shared: P.shared, helpers: !!P.shared && !!P.helpers, def: P.def || !store.places.some(p => p.def && p.id !== P.id), mine: true };
   const i = store.places.findIndex(p => p.id === rec.id);
   if (i >= 0) store.places[i] = { ...store.places[i], ...rec }; else store.places.push(rec);
   save(); W.place = null; toast(`${tl('Gespeichert:')} ${name}`); back(); refresh(); // the pin on the map
@@ -1314,6 +1320,7 @@ document.addEventListener('click', e => {
       renderPanel(); toast(`${tl('Postleitzahl:')} ${near[1][0]} ${near[1][3]}`);
     }, () => toast(tl('Standort nicht verfügbar. Bitte im Browser erlauben.')), { timeout: 10000, maximumAge: 300000 });
   }
+  else if (d.plsym) { keepPlace(); W.place.icon = d.plsym; renderPanel(); }
   else if (d.plpoint) { keepPlace(); const g = plzAt(W.place.plz), c = g ? [g[1], g[2]] : state.me || [map.getCenter().lat, map.getCenter().lng]; W.place.point = { lat: c[0], lon: c[1] }; renderPanel(); }
   else if (d.plpointx) { keepPlace(); W.place.point = null; renderPanel(); }
   else if (d.plsave) savePlace();

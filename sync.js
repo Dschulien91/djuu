@@ -143,10 +143,10 @@ const SPECS = {
   places: {
     filter: '',
     local: () => (store.places || []).filter(x => x.mine !== false), key: x => x.id, newId: x => x.id,
-    payload: x => ({ owner: auth.userId, family: x.shared ? auth.family : '', name: (x.name || '').slice(0, 40), plz: x.plz || '', address: (x.address || '').slice(0, 120), lat: x.lat || 0, lon: x.lon || 0, shared: !!x.shared, helpers: !!x.shared && !!x.helpers, is_default: !!x.def }),
+    payload: x => ({ owner: auth.userId, family: x.shared ? auth.family : '', name: (x.name || '').slice(0, 40), plz: x.plz || '', address: (x.address || '').slice(0, 120), icon: /^[a-z]{1,20}$/.test(x.icon || '') ? x.icon : '', lat: x.lat || 0, lon: x.lon || 0, shared: !!x.shared, helpers: !!x.shared && !!x.helpers, is_default: !!x.def }),
     setAll(rs) {
       const byUser = u => store.profile.adults.find(a => a.user && a.user === u)?.name || '';
-      store.places = rs.map(r => { const mine = r.owner === auth.userId; return { id: r.id, name: r.name, plz: r.plz, address: r.address, lat: r.lat, lon: r.lon, shared: r.shared, helpers: !!r.helpers, def: mine && r.is_default, mine, byName: mine ? '' : byUser(r.owner) }; });
+      store.places = rs.map(r => { const mine = r.owner === auth.userId; return { id: r.id, name: r.name, plz: r.plz, address: r.address, icon: r.icon || '', lat: r.lat, lon: r.lon, shared: r.shared, helpers: !!r.helpers, def: mine && r.is_default, mine, byName: mine ? '' : byUser(r.owner) }; });
     },
   },
   shop_memory: {
@@ -550,7 +550,7 @@ function rerender() {
   if (['me', 'favs', 'events', 'offer', 'detail', 'wir', 'person'].includes(view().type)) renderPanel();
   if (typeof updateBell === 'function') updateBell();
   // places saved on another phone get their heart on the map too, changed Meine Orte their pin
-  const fk = store.favorites.join() + '|' + (store.places || []).map(p => p.id + p.lat + p.lon + p.name).join();
+  const fk = store.favorites.join() + '|' + (store.places || []).map(p => p.id + p.lat + p.lon + p.name + (p.icon || '')).join();
   if (fk !== rerender.fk) { rerender.fk = fk; if (typeof refresh === 'function' && places.length) refresh(); }
 }
 document.addEventListener('focusout', () => setTimeout(() => { if (pendingRender) rerender(); }, 200));

@@ -1,8 +1,7 @@
-"""Down/up check of the newest migration (1764600000_djuu_parity) on a COPY of a pb_data folder.
+"""Down/up check of the newest migration (1764700000_djuu_place_icon) on a COPY of a pb_data folder.
 Run: python test_migration.py <pocketbase binary> <pb_data folder>   (the folder itself is never changed)
-Checks: up adds invites.admin, members.phone, places.helpers and the new rules (admins are equal; helpers see places shared
-with them), down removes them and brings back the founder rule and the old places rule; up again works.
-(Earlier checks are in git history: 1764500000 in 0b5842d, 1764400000 in 85f4b53, 1764300000 in 681529a.)"""
+Checks: up adds places.icon (max 20, lowercase only), down removes it and leaves the rest of places alone; up again works.
+(Earlier checks are in git history: 1764600000 in 148497a, 1764500000 in 0b5842d, 1764400000 in 85f4b53, 1764300000 in 681529a.)"""
 import json
 import os
 import shutil
@@ -13,7 +12,7 @@ import tempfile
 
 PB, SRC = sys.argv[1], sys.argv[2]
 HERE = os.path.dirname(os.path.abspath(__file__))
-NAME = '1764600000_djuu_parity.js'
+NAME = '1764700000_djuu_place_icon.js'
 results = []
 
 
@@ -32,10 +31,9 @@ def state():
     c = sqlite3.connect(os.path.join(D, 'data.db'))
     try:
         applied = NAME in {r[0] for r in c.execute('select file from _migrations')}
-        col = {n: (json.loads(f), rules) for n, f, *rules in c.execute("select name, fields, listRule, updateRule from _collections where name in ('invites', 'members', 'places')")}
-        has = lambda coll, field: any(x.get('name') == field for x in col[coll][0])
-        return {'applied': applied, 'admin': has('invites', 'admin'), 'phone': has('members', 'phone'), 'helpers': has('places', 'helpers'),
-                'members_rule': col['members'][1][1] or '', 'places_rule': col['places'][1][0] or ''}
+        fields = json.loads(c.execute("select fields from _collections where name = 'places'").fetchone()[0])
+        icon = next((x for x in fields if x.get('name') == 'icon'), None)
+        return {'applied': applied, 'icon': icon, 'helpers': any(x.get('name') == 'helpers' for x in fields), 'n': len(fields)}
     finally:
         c.close()
 
@@ -47,16 +45,14 @@ def run(*a):
 try:
     r = run('up')
     st = state()
-    check('up: invites.admin, members.phone, places.helpers', r.returncode == 0 and st['applied'] and st['admin'] and st['phone'] and st['helpers'], (r.returncode, st, r.stderr[-300:]))
-    check('up: admins are equal (no founder rule, every admin keeps their own record)', 'is_admin = false || id = @request.auth.member.id' in st['members_rule'] and 'family.founder' not in st['members_rule'], st['members_rule'][-200:])
-    check('up: helpers see a place only when it is shared with them', 'helpers = true' in st['places_rule'], st['places_rule'])
+    check('up: places.icon (max 20, lowercase only)', r.returncode == 0 and st['applied'] and st['icon'] and st['icon'].get('max') == 20 and st['icon'].get('pattern') == '^[a-z]*$', (r.returncode, st, r.stderr[-300:]))
+    n_up = st['n']
     r = run('down', '1')
     st = state()
-    check('down: the fields are gone', r.returncode == 0 and not st['applied'] and not st['admin'] and not st['phone'] and not st['helpers'], (r.returncode, st, (r.stdout + r.stderr)[-300:]))
-    check('down: the founder rule and the old places rule are back', 'family.founder' in st['members_rule'] and 'helpers' not in st['places_rule'] and "grp != 'helper')" in st['places_rule'], (st['members_rule'][-200:], st['places_rule']))
+    check('down: the field is gone, the rest of places stays', r.returncode == 0 and not st['applied'] and not st['icon'] and st['helpers'] and st['n'] == n_up - 1, (r.returncode, st, (r.stdout + r.stderr)[-300:]))
     r = run('up')
     st = state()
-    check('up again', r.returncode == 0 and st['applied'] and st['phone'] and st['helpers'] and st['admin'], (r.returncode, st))
+    check('up again', r.returncode == 0 and st['applied'] and st['icon'], (r.returncode, st))
 finally:
     shutil.rmtree(tmp, ignore_errors=True)
 

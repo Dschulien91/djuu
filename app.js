@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '0.99';
+const VERSION = '1.00';
 const CONTACT = window.DJUU_CONTACT || {}; // config.js: reports and feedback stay hidden until an address is set
 // Logo on light backgrounds, as specified in the design PDF.
 const LOGO = `<span class="logo" role="img" aria-label="djuu"><span style="color:#6B4EE6">d</span><span style="color:#0E8F84">j</span><span style="color:#D6336C">u</span><span style="color:#CC6A00">u</span>
@@ -931,16 +931,16 @@ function thin() {
   pinOn = pins; dotOn = dotSet;
 }
 map.on('moveend', thin);
-// Meine Orte (Zuhause, Kita, Arbeit …) on the map, always, to find one's way: a dark pin with the name. A place saved
-// only with its postcode sits at the middle of that postcode, so it is drawn as "about here" (dashed ring, light pin)
-// until a point is set on the map in Wir › Meine Orte. Not tappable: taps go to the places below.
+// Meine Orte (Zuhause, Kita, Arbeit …) on the map, always, to find one's way: a dark drop pin with the chosen symbol, no name
+// (v1.00). A place saved only with its postcode sits at the middle of that postcode, so it is drawn as "about here" (dashed
+// ring, light pin) until a point is set on the map in Wir › Meine Orte. Not tappable: taps go to the places below.
 const myLayer = L.layerGroup().addTo(map);
 let myKey = '';
 const plzAt = plz => GEO.plz.find(x => x[0] === plz);
 const placeExact = p => { const g = plzAt(p.plz); return !g || Math.abs(p.lat - g[1]) > 1e-6 || Math.abs(p.lon - g[2]) > 1e-6; };
 function drawMyPlaces() {
   if (!GEO.plz.length) return; // postcodes not loaded yet: loadGeo draws them
-  const own = savedPlaces().map(p => ({ name: tl(p.name), lat: p.lat, lon: p.lon, exact: placeExact(p), icon: typeof placeIcon === 'function' ? placeIcon(p.name) : 'pin' }));
+  const own = savedPlaces().map(p => ({ name: tl(p.name), lat: p.lat, lon: p.lon, exact: placeExact(p), icon: typeof placeSym === 'function' ? placeSym(p) : 'pin' }));
   const h = store.ev?.home;
   if (!own.length && h?.lat && !(typeof auth !== 'undefined' && auth?.family)) own.push({ name: tl('Zuhause'), lat: h.lat, lon: h.lon, exact: false, icon: 'house' });
   const key = JSON.stringify(own);
@@ -948,8 +948,8 @@ function drawMyPlaces() {
   myKey = key; myLayer.clearLayers();
   for (const p of own) {
     if (!p.exact) myLayer.addLayer(L.circle([p.lat, p.lon], { radius: 400, interactive: false, color: '#1F1B4D', weight: 1.5, opacity: 0.55, dashArray: '4 6', fillColor: '#1F1B4D', fillOpacity: 0.04 }));
-    myLayer.addLayer(L.marker([p.lat, p.lon], { interactive: false, keyboard: false, zIndexOffset: 900, icon: L.divIcon({ className: '', iconSize: [34, 34], iconAnchor: [17, 17],
-      html: `<div class="myplace${p.exact ? '' : ' approx'}">${svg(p.icon, '')}<span class="mylabel">${esc(p.name)}${p.exact ? '' : ` <small>${tl('ungefähr')}</small>`}</span></div>` }) }));
+    myLayer.addLayer(L.marker([p.lat, p.lon], { interactive: false, keyboard: false, zIndexOffset: 900, icon: L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 42],
+      html: `<div class="myplace${p.exact ? '' : ' approx'}"><span>${svg(p.icon, '')}</span><span class="sr">${esc(p.name)}</span></div>` }) }));
   }
 }
 // the small icon of a place that has no zone of its own (tappable like a pin)
@@ -1802,7 +1802,7 @@ function radiusHtml() {
   const who = c === 'me' ? tl('dich') : pl ? tl(pl.name) : tl('Punkt');
   const chip = (attrs, sel, label) => `<button type="button" class="chip${sel ? ' on' : ''}" ${attrs}>${label}</button>`;
   return `<div class="sec"><h4>${tl('Umkreis um')}</h4>
-      <div class="fgrid">${savedPlaces().map(p => chip(`data-center="place:${esc(p.id)}"`, on && a.center === 'place:' + p.id, svg(typeof placeIcon === 'function' ? placeIcon(p.name) : 'pin') + esc(tl(p.name)))).join('')}${chip('data-center="me"', on && a.center === 'me', svg('locate') + tl('mich'))}${chip('data-center="pick"', on && Array.isArray(a.center), svg('pin') + tl('Punkt auf der Karte'))}</div>
+      <div class="fgrid">${savedPlaces().map(p => chip(`data-center="place:${esc(p.id)}"`, on && a.center === 'place:' + p.id, svg(typeof placeSym === 'function' ? placeSym(p) : 'pin') + esc(tl(p.name)))).join('')}${chip('data-center="me"', on && a.center === 'me', svg('locate') + tl('mich'))}${chip('data-center="pick"', on && Array.isArray(a.center), svg('pin') + tl('Punkt auf der Karte'))}</div>
       <div class="radmini${on ? '' : ' off'}" id="radMini" aria-hidden="true"></div>
       <div class="radrow"><span>${tl('Umkreis um {name}', { name: esc(who) })}</span><b id="radVal">${fmtR(r)}</b></div>
       <input id="radRange" class="radrange" type="range" min="0" max="1000" step="1" value="${rToPos(r)}" style="--p:${rToPos(r) / 10}%" aria-label="${tl('Umkreis')}, ${fmtR(r)}">

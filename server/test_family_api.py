@@ -911,6 +911,17 @@ try:
     check('places: the family sees both shared places, nobody the private one', {p1.get('id'), p2.get('id')} <= ap and p3.get('id') not in ap and p3.get('id') not in hp, ap)
     s, x = call('GET', f"{PL}/{p1.get('id')}", D)
     check('places: another Wir sees nothing', s == 404, (s, x))
+    # the symbol of a place (migration 1764700000): kept, seen by the family, only short lowercase names
+    s, x = call('PATCH', f"{PL}/{p1.get('id')}", B, {'icon': 'blocks'})
+    check('places: the owner sets a symbol', s == 200 and x.get('icon') == 'blocks', (s, x))
+    fam = {p['id']: p for p in items(PL + '?perPage=50', A) or []}
+    check('places: the family sees the symbol of a shared place', fam.get(p1.get('id'), {}).get('icon') == 'blocks', fam.get(p1.get('id')))
+    s, x = call('PATCH', f"{PL}/{p1.get('id')}", B, {'icon': '<b>x</b>'})
+    check('places: a symbol is only a short lowercase name', s == 400, (s, x))
+    s, x = call('PATCH', f"{PL}/{p1.get('id')}", B, {'icon': 'a' * 21})
+    check('places: a symbol name has at most 20 letters', s == 400, (s, x))
+    s, x = call('PATCH', f"{PL}/{p1.get('id')}", A, {'icon': 'house'})
+    check('places: nobody else changes the symbol', s in REFUSED, (s, x))
     for pl in (p1, p2, p3): call('DELETE', f"{PL}/{pl.get('id')}", B)
     # "Wo bist du?" as a push message (topic "ask")
     s, x = create('/api/collections/push_subs/records', B, {'user': users['B']['id'], 'endpoint': ep(), 'keys': K1, 'topics': ['ask'], 'lang': 'de'})
