@@ -373,7 +373,7 @@ textarea { min-height: 80px; resize: vertical; }
   .leaflet-bottom.leaflet-left { bottom: 0; }
   .panel[data-size="peek"] .ph { text-align: left; }
 }
-.panel[data-size="peek"] .panel-body > :not(.ph):not(.panelhead) { display: none; }
+.panel[data-size="peek"] .panel-body > :not(.ph):not(.panelhead):not(.nearrow) { display: none; }
 @media (min-width: 900px) { .panel[data-size] .panel-body > :not(.ph) { display: revert-layer; } }
 
 /* v0.11: map style picker, weather chip, photo */
@@ -964,12 +964,9 @@ a.btn.wide, button.btn.wide { display: flex; }
 .grip i { width: 48px; height: 6px; background: #C9C2E4; }
 .panelhead { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 56px; margin: -6px -16px 4px; padding: 4px 16px 8px; cursor: grab; touch-action: none; text-align: center; }
 .panelhead h2 { margin: 0; font: 600 18px/1.2 var(--font-display); letter-spacing: -.01em; }
-.panelhead .showlist { display: none; align-items: center; gap: 4px; margin-top: 2px; color: var(--brand); font: 700 13px var(--font-body); }
-.panelhead .showlist svg.i { width: 15px; height: 15px; }
-.panel[data-size="peek"] .panelhead .showlist { display: inline-flex; }
 .panelsub { margin: 0 0 6px; text-align: center; font-size: 13px; color: var(--muted); }
 .panel[data-size="peek"] .panelsub { display: none; }
-@media (min-width: 900px) { .panelhead { cursor: default; } .panelhead .showlist { display: none !important; } }
+@media (min-width: 900px) { .panelhead { cursor: default; } }
 
 /* v0.46: search page tiles, "Djuu hat verstanden", voice sheet */
 .searchfield.ask { background: var(--surface-2); border: 0; border-radius: 999px; min-height: 52px; padding: 0 6px 0 14px; display: flex; align-items: center; gap: 8px; }
@@ -1119,6 +1116,7 @@ a.btn.wide, button.btn.wide { display: flex; }
 
 /* v0.55: Wo and Filter side by side; the open one unfolds below both */
 .sfolds { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.sfolds.one { grid-template-columns: minmax(0, 1fr); }
 .sfold { gap: 8px; padding: 8px 10px; min-height: 58px; }
 .sfic { width: 30px; height: 30px; }
 .sfbody { grid-column: 1 / -1; }
@@ -1582,3 +1580,34 @@ select.alarmadd { color: var(--brand); font-weight: 600; }
 .nvhead { gap: 8px; }
 /* v0.95: a person's phone number on their page */
 .ptel { margin: 0 0 8px; font-size: 15px; overflow-wrap: anywhere; }
+
+/* v1.02 "In der Nähe": cards in the folded sheet (the list itself shows the same places when the sheet is open) */
+#app.nearpeek { --peek: 176px; }
+.nearrow { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; margin: -2px -16px 4px; padding: 2px 16px 8px; scrollbar-width: none; }
+.nearrow::-webkit-scrollbar { display: none; }
+.panel:not([data-size="peek"]) .nearrow { display: none; }
+.nearcard { flex: 0 0 78%; max-width: 300px; scroll-snap-align: start; display: flex; gap: 12px; align-items: center; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); font: inherit; color: var(--ink); min-height: 78px; cursor: pointer; }
+.nearcard .badge { flex: none; }
+.nctx { min-width: 0; display: grid; gap: 1px; }
+.nctx b { font: 700 15px/1.25 var(--font-body); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nctx small { color: var(--muted); font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nctx .yes { color: var(--yes); font-weight: 700; }
+.ratechip { color: #9A5200; font-weight: 700; white-space: nowrap; }
+.mini .famchip { background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--brand); font-weight: 700; }
+/* the calm invitation on a place page (always the same, no pop-up): rate it, add what is missing */
+.wasthere { display: grid; gap: 10px; margin: 12px 0 4px; padding: 12px 14px; border-radius: 16px; background: var(--surface-2); }
+.wttx { display: grid; gap: 2px; }
+.wttx b { font: 700 15px var(--font-body); }
+.wttx span { color: var(--muted); font-size: 14px; }
+.wtacts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wtacts .btn { min-height: 42px; }
+/* v1.02 welcome, second step: two optional questions */
+.welcome.ask .wmid { text-align: left; max-width: 420px; width: 100%; justify-self: center; }
+.welcome .wq h2 { font: 700 26px/1.2 var(--font-display); margin: 0 0 6px; }
+.welcome .wq p { margin: 0 0 8px; max-width: none; font-size: 15px; opacity: .92; }
+.welcome .wlabel { display: block; font: 700 15px var(--font-body); margin: 18px 0 8px; opacity: 1; }
+.welcome .wsub { font-size: 15px; opacity: .9; margin-top: 8px; }
+.wages { display: flex; flex-wrap: wrap; gap: 8px; }
+.wage { min-width: 44px; height: 44px; padding: 0 12px; border-radius: 999px; border: 2px solid rgba(255, 255, 255, .75); background: transparent; color: #fff; font: 700 15px var(--font-body); cursor: pointer; }
+.wage.on { background: #fff; color: var(--brand); border-color: #fff; }
+.welcome input { width: 100%; height: 48px; border-radius: 14px; border: 0; padding: 0 14px; font: 600 16px var(--font-body); color: var(--ink); background: #fff; }

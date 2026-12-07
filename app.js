@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '1.01';
+const VERSION = '1.02';
 const CONTACT = window.DJUU_CONTACT || {}; // config.js: reports and feedback stay hidden until an address is set
 // Logo on light backgrounds, as specified in the design PDF.
 const LOGO = `<span class="logo" role="img" aria-label="djuu"><span style="color:#6B4EE6">d</span><span style="color:#0E8F84">j</span><span style="color:#D6336C">u</span><span style="color:#CC6A00">u</span>
@@ -444,6 +444,7 @@ const byId = new Map();
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const nf = new Intl.NumberFormat(LOCALE);
+const nf1 = new Intl.NumberFormat(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const fmtDate = t => new Date(t).toLocaleDateString(LOCALE);
 const desktop = () => window.innerWidth >= 900;
 function toast(msg, ms = 3000) { const t = $('#toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, ms); }
@@ -1237,7 +1238,7 @@ function selectionHtml() {
 function quickRowHtml() {
   const c = (attrs, icon, label) => `<button type="button" class="chip quick" ${attrs}>${svg(icon)}${label}</button>`;
   return `<div class="row selrow quickrow">${c('data-preset="spielplaetze"', 'playground', tl('Spielplätze'))}${c('data-preset="regen"', 'house', tl('Drinnen spielen'))}
-    ${c('data-group="gastro"', 'cup', tl('Essen mit Kindern'))}${c('data-group="sanitaer"', 'baby', tl('Wickeln & WC'))}${c('data-tab="events"', 'cal', tl('Termine'))}</div>`;
+    ${c('data-group="gastro"', 'cup', tl('Essen mit Kindern'))}${c('data-group="sanitaer"', 'baby', tl('Wickeln & WC'))}</div>`;
 }
 // One level at a time: 0 = Erleben or Service, 1 = categories of that mode, 2 = tags of the chosen category (old top row, unused on the map now).
 function rowHtml() {
@@ -1286,12 +1287,12 @@ function tagCounts(g) {
 
 // Panel header: where (Gebiet) and how (Filter), plus the active filters as removable chips.
 const ioAllowed = () => state.mode === 'erleben' && (!state.groups.size || [...state.groups].every(id => IO_GROUPS.includes(id)));
+// v1.02: no Filter button here any more (one filter: the button on the map), only the active filters to remove
 function toolsHtml(withFilter = true) {
-  const nf_ = state.filters.size + (state.io ? 1 : 0);
   const active = (state.io ? [`<button type="button" class="chip on" data-io="${state.io}">${esc(TAG_LABEL[state.io])} ${svg('close')}</button>`] : [])
     .concat([...state.filters].map(id => `<button type="button" class="chip on" data-filter="${id}">${esc(FILTER_LABEL[id])} ${svg('close')}</button>`));
   return `<div class="tools"><button type="button" class="tool${state.area.type !== 'all' ? ' on' : ''}" data-open="area">${svg('pin')}<span>${esc(areaLabel())}</span></button>
-    ${withFilter ? `<button type="button" class="tool${nf_ ? ' on' : ''}" data-open="filters">${svg('filter')}<span>${tl('Filter')}${nf_ ? ' · ' + nf_ : ''}</span></button>` : ''}${wxHtml()}</div>
+    ${wxHtml()}</div>
     ${withFilter && active.length ? `<div class="active">${active.join('')}</div>` : ''}`;
 }
 
@@ -1355,29 +1356,39 @@ async function renderPanel() {
   else if (v.type === 'report') body.innerHTML = reportView(v.id);
   else if (v.type === 'wizard') { renderWizard(); return; }
   else if (v.type === 'thanks') body.innerHTML = v.html;
+  $('#app').classList.toggle('nearpeek', v.type === 'list' && !!body.querySelector('.nearrow')); // the folded sheet is taller with the cards
   decorateEmpty(body);
   if (v.type !== 'detail' && v.type !== 'rate' && v.type !== 'list' && !(stayType === v.type && ['evfilters', 'evtopics', 'events', 'evsettings', 'evplace'].includes(v.type))) body.scrollTop = 0;
   stayType = v.type;
 }
 
 // the head of the panel on the map: the whole bar can be dragged, a tap folds and unfolds it
-const panelHead = title => `<div class="panelhead" data-drag="1"><h2>${title}</h2><span class="showlist">${svg('up')}${tl('Liste anzeigen')}</span></div>`;
+// v1.02: no "Liste anzeigen" line: the grip and the cards under the title show that the sheet opens
+const panelHead = title => `<div class="panelhead" data-drag="1"><h2>${title}</h2></div>`;
 // list (the home view)
 function listView() {
   if (offerGroup()) return offerListView(offerGroup());
   const o = origin(), only = state.onlyPlace && byId.get(state.onlyPlace);
   const shown = only ? [only] : shownList(); // "Nur dieser Ort": the list says what the map shows
   let sorted = shown.map(p => [dist(o, [p.lat, p.lon]), p]).sort((a, b) => maybeLast(a[0], a[1]) - maybeLast(b[0], b[1]));
-  // with cafés and restaurants that have nothing for children: the family ones within 1 km first, then all others by distance
-  const prior = ([d, p]) => d <= 1000 && !minorPlace(p);
-  const mixed = sorted.some(([, p]) => minorPlace(p)) && sorted.some(prior);
-  if (mixed) sorted = sorted.filter(prior).concat(sorted.filter(x => !prior(x)));
-  const firstOther = mixed ? sorted.findIndex(x => !prior(x)) : -1;
-  const rowOf = ([d, p], i) => (i === firstOther && i > 0 ? `<li class="listdiv">${tl('Weitere Lokale')}</li>` : '') + itemHtml(p, d);
+  const first = firstLook() && !only;
+  let firstOther = -1, divider = '';
+  if (first) {
+    // nothing chosen yet: the best places to go nearby first (see suggestScore), then everything else nearest first
+    const near = sorted.slice(0, 400), best = near.filter(([, p]) => outing(p)).map(x => [x, suggestScore(x[1], x[0])]).sort((a, b) => b[1] - a[1]).map(x => x[0]);
+    sorted = best.concat(near.filter(([, p]) => !outing(p)), sorted.slice(400));
+    firstOther = best.length; divider = tl('Alle Orte, nächste zuerst');
+  } else {
+    // with cafés and restaurants that have nothing for children: the family ones within 1 km first, then all others by distance
+    const prior = ([d, p]) => d <= 1000 && !minorPlace(p);
+    const mixed = sorted.some(([, p]) => minorPlace(p)) && sorted.some(prior);
+    if (mixed) { sorted = sorted.filter(prior).concat(sorted.filter(x => !prior(x))); firstOther = sorted.findIndex(x => !prior(x)); divider = tl('Weitere Lokale'); }
+  }
+  const rowOf = ([d, p], i) => (i === firstOther && i > 0 ? `<li class="listdiv">${divider}</li>` : '') + itemHtml(p, d);
   const u = only ? 0 : last.unknown.length;
   const sub = state.filters.size && !only
     ? `${nf.format(last.match.length)} ${tl('passen sicher')}${u ? ` · ${nf.format(u)} ${tl('ohne Angabe')} <button type="button" data-unk="1">${state.showUnknown ? tl('ausblenden') : tl('auch zeigen')}</button>` : ''}`
-    : `${tl('Nächste zuerst,')} ${state.area.type === 'radius' ? tl('ab Mittelpunkt') : state.me ? tl('von dir aus') : tl('ab Kartenmitte')}`;
+    : `${first ? tl('Empfohlen zuerst,') : tl('Nächste zuerst,')} ${state.area.type === 'radius' ? tl('ab Mittelpunkt') : state.me ? tl('von dir aus') : tl('ab Kartenmitte')}`;
   // offline: one calm line (the places work from the stored copy, the map background needs the network)
   const offline = navigator.onLine === false ? `<p class="note offline">${tl('Offline: Orte und Öffnungszeiten gehen, die Karte lädt erst wieder mit Netz.')}</p>` : '';
   // today for the family: counted exactly as Termine › Für euch shows it, a tap opens that view
@@ -1386,7 +1397,10 @@ function listView() {
   const breakCard = ferienCard(21);
   const famCard = breakCard || todayFits && !state.filters.size ? breakCard + (!todayFits || state.filters.size ? '' : `<button type="button" class="askcard" data-evtodaycard="1" style="width:100%;border:0;text-align:left;margin:0 0 8px"><div><b>${esc(tl('Heute passend: {what}', { what: todayText }))}</b><span>${tl('für')} ${esc(familyAges().map(k => k.name).join(', ') || tl('euch'))}</span></div>${svg('cal')}</button>`) : '';
   const chosen = state.groups.size || state.q || state.preset;
-  return `${panelHead(`${nf.format(shown.length)} ${shown.length === 1 ? tl('Ort') : tl('Orte')}${only ? ' · ' + tl('Nur dieser Ort') : chosen ? ' · ' + esc(topTitle()) : ''}`)}<p class="sub panelsub">${sub}</p>${offline}${toolsHtml()}${famCard}
+  // the title: "In der Nähe" on the first look (a count of all places says nothing), the count once something is chosen
+  const title = first ? tl('In der Nähe') : `${nf.format(shown.length)} ${shown.length === 1 ? tl('Ort') : tl('Orte')}${only ? ' · ' + tl('Nur dieser Ort') : chosen ? ' · ' + esc(topTitle()) : ''}`;
+  const cards = !only && sorted.length ? `<div class="nearrow">${sorted.slice(0, 6).map(([d, p]) => nearCard(p, d)).join('')}</div>` : '';
+  return `${panelHead(title)}${cards}<p class="sub panelsub">${sub}</p>${offline}${toolsHtml()}${famCard}
     ${sorted.length ? `<ol class="list">${sorted.slice(0, state.listLimit).map(rowOf).join('')}</ol>
     ${sorted.length > state.listLimit ? `<button type="button" class="more" data-more="1">${tl('Mehr anzeigen')}</button>` : ''}`
     : `<div class="empty"><b>${tl('Hier ist nichts dabei.')}</b>${state.area.type !== 'all' ? tl('Probier ein größeres Gebiet oder weniger Filter.') : tl('Probier weniger Filter oder zoom raus.')}</div>`}`;
@@ -1412,15 +1426,36 @@ function offerInArea(o) {
   return pl ? areaOk(pl) : o.lat ? areaOk({ lat: o.lat, lon: o.lon, district: null }) : false;
 }
 const PROP_TAGS = new Set(Object.values(TAGS).flat().filter(t => t.p).map(t => t.id).concat('groessere'));
+// v1.02: the rating a place shows in lists and cards: the families' own reviews (with their number), else the open
+// Mangrove rating the data brings (no number); reported reviews do not count
+function ratingOf(p) {
+  const rs = reviewsOf(p.id).filter(r => r.stars && !store.reports.some(x => x.targetId === r.id));
+  if (rs.length) return { avg: rs.reduce((s, r) => s + r.stars, 0) / rs.length, n: rs.length };
+  const m = p.f.rating ? Math.round(+p.f.rating[0] / 2) / 10 : null;
+  return m ? { avg: m, n: 0 } : null;
+}
+const starsText = r => `★ ${nf1.format(r.avg)}${r.n ? ` (${nf.format(r.n)})` : ''}`;
+const ratingChip = p => { const r = ratingOf(p); return r ? `<span class="ratechip" aria-label="${esc(tl('Bewertung {n} von 5', { n: nf1.format(r.avg) }))}">${starsText(r)}</span>` : ''; };
+// "In der Nähe" on the first look: places families go to (not WC, pharmacy, stop or Kita), the best first: kind, Djuu-Tipp,
+// saved, the families' ratings, open now, and distance (1 km weighs like a Djuu-Tipp's third)
+const outing = p => groupOf(p).mode === 'erleben' && !minorPlace(p) && p.cat !== 'kita';
+function suggestScore(p, d) {
+  const r = ratingOf(p), on = openNow(p);
+  return (RANK_CAT[p.cat] ?? 10) + (p.f.tipp ? 30 : 0) + (store.favorites.includes(p.id) ? 10 : 0) + (r ? (r.avg - 3) * 6 + Math.min(r.n, 10) : 0) + (on === true ? 8 : on === false ? -12 : 0) - d / 100;
+}
+const nearCard = (p, d) => { const on = openNow(p);
+  return `<button type="button" class="nearcard" data-id="${p.id}">${markedBadge(p)}<span class="nctx"><b>${esc(p.name)}</b>
+    <small>${esc(CAT_LABEL[p.cat] || '')}</small><small>${fmtDist(d)}${on === true ? ` · <span class="yes">${tl('offen')}</span>` : ''}${ratingChip(p) ? ' · ' + ratingChip(p) : ''}</small></span></button>`; };
 // opts.hours: say "Öffnungszeiten unbekannt" when nothing is known (Dringend)
 function itemHtml(p, d, opts = {}) {
-  const yes = liveChip(p) + [...p.tags].filter(t => PROP_TAGS.has(t)).slice(0, 2).map(t => `<span>${esc(TAG_LABEL[t])}</span>`)
+  const yes = liveChip(p) + (p.user ? `<span class="famchip">${tl('Von Familien eingetragen')}</span>` : '') + [...p.tags].filter(t => PROP_TAGS.has(t)).slice(0, 2).map(t => `<span>${esc(TAG_LABEL[t])}</span>`)
     .concat(dogChip(dogOf(p)) || [])
     .concat(chipAttrs(p).map(a => `<span>${esc(a.label)}</span>`)).join('');
   const ot = openText(p) || (opts.hours ? `<span class="muted">${tl('Öffnungszeiten unbekannt')}</span>` : '');
+  const rc = ratingChip(p);
   const maybe = AGE_MAYBE.has(p.id) ? `<span class="maybe">${tl('Alter: passt vermutlich')}</span>` : '';
   return `<li><button type="button" class="item" data-id="${p.id}">${markedBadge(p)}
-    <span><h3>${esc(p.name)}</h3><span class="meta">${esc(CAT_LABEL[p.cat] || '')}${ot ? ' · ' + ot : ''}</span>${yes || maybe ? `<span class="mini">${yes}${maybe}</span>` : ''}</span>
+    <span><h3>${esc(p.name)}</h3><span class="meta">${esc(CAT_LABEL[p.cat] || '')}${ot ? ' · ' + ot : ''}${rc ? ' · ' + rc : ''}</span>${yes || maybe ? `<span class="mini">${yes}${maybe}</span>` : ''}</span>
     <span class="dist">${fmtDist(d)}</span></button></li>`;
 }
 
@@ -1611,9 +1646,10 @@ async function detailView(id) {
       <a class="act primary" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=walking" target="_blank" rel="noopener">${svg('route')}${tl('Route')}</a>
       <button type="button" class="act${fav ? ' on' : ''}" data-fav="${id}">${svg('heart')}${fav ? tl('Gemerkt') : tl('Merken')}</button>
       <button type="button" class="act" data-share="${id}">${svg('share')}${tl('Teilen')}</button>
-      <button type="button" class="act" data-addinfo="${id}">${svg('edit')}${tl('Ergänzen')}</button>
     </div>
     ${f.tipp ? `<div class="tipbanner">${svg('star')}<div><b>${tl('Djuu-Tipp')}</b>${esc(f.tipp[0])}</div></div>` : ''}
+    <div class="wasthere"><div class="wttx"><b>${tl('Wart ihr schon hier?')}</b><span>${tl('Teilt, wie es war, oder ergänzt, was fehlt.')}</span></div>
+      <div class="wtacts"><button type="button" class="btn" data-rate="${id}">${svg('star')}${tl('Bewerten')}</button><button type="button" class="btn" data-addinfo="${id}">${svg('edit')}${tl('Ergänzen')}</button></div></div>
     ${p.cat === 'kurs' && !offersByPlace.has(id) ? `<p class="note">${tl('Für diesen Ort haben wir noch keine Kurszeiten. Schau auf die Webseite.')}</p>` : ''}
     ${cm ? `<figure class="heroimg"><img src="https://commons.wikimedia.org/wiki/Special:FilePath/${esc(cm[1])}?width=640" alt="" loading="lazy" onerror="this.parentNode.remove()"><figcaption><a href="https://commons.wikimedia.org/wiki/File:${esc(cm[1])}" target="_blank" rel="noopener">${tl('Foto: Urheber und Lizenz auf Wikimedia Commons')}</a></figcaption></figure>` : ''}
     ${stars ? `<div class="sec"><h4>${tl('Bewertung')}</h4><p class="text"><b class="stars-read">★ ${String(stars).replace('.', ',')}</b> ${tl('von 5')}${f.review_text ? `</p><p class="text">„${esc(f.review_text[0].slice(0, 280))}“` : ''}</p><p class="note">${tl('Von Nutzern über Mangrove, einer offenen Bewertungsplattform.')}</p></div>` : ''}
@@ -1638,7 +1674,7 @@ async function detailView(id) {
       ${(await Promise.all(reviews.sort((a, b) => b.at - a.at).map(async r => `<div class="review">${r.stars ? `<b class="stars-read">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</b> ` : ''}<span class="muted">${esc(fmtMonth(r.at))}</span>
         ${r.text ? `<div>${esc(r.text)}</div>` : ''}${r.photoIds?.length ? `<div class="photos">${await photoTags(r.photoIds)}</div>` : ''}
         <button type="button" class="linkbtn" data-report="${r.id}">${tl('Melden')}</button></div>`))).join('')}
-      <button type="button" class="btn" data-rate="${id}" style="margin-top:8px">${tl('Bewerten')}</button></div></details>
+      </div></details>
     <details class="fold"><summary>${tl('Woher stammen die Infos?')}</summary><div style="margin-top:8px">
       ${known.map(([a, r]) => `<div class="srcrow"><b>${esc(a.label)}</b><span>${r.v === 'yes' ? tl('Ja') : r.v === 'no' ? tl('Nein') : tl('Eingeschränkt')}</span>
         <span class="s">${r.method === 'user' ? (r.confirmations[0].remote ? tl('Von Eltern eingetragen und geprüft ({n}×, zuletzt {date})', { n: r.confirmations.length, date: fmtDate(r.confirmations[0].at) }) : tl('Von Nutzern bestätigt ({n}×, zuletzt {date}, auf diesem Gerät)', { n: r.confirmations.length, date: fmtDate(r.confirmations[0].at) })) : r.method === 'website' ? `${tl('Webseite des Ortes, automatisch gelesen (')}${Math.round((r.conf || .6) * 100)} % sicher)` : r.method === 'computed' ? tl('Aus Kartendaten berechnet') : esc(r.src || '')}</span>
@@ -3416,10 +3452,12 @@ function nearestDistrict(la, lo) {
 }
 
 // ---------- Tabs ----------
+// v1.02: one search (the bar on the map opens the search page), so no Suchen tab; "Eintragen" sits in the middle,
+// because Djuu lives from the places families add, and a "+" on the map read like zoom
 const TABS = [
   { id: 'map', label: tl('Karte'), icon: 'map' },
-  { id: 'search', label: tl('Suchen'), icon: 'search' },
   { id: 'events', label: tl('Termine'), icon: 'cal' },
+  { id: 'add', label: tl('Eintragen'), icon: 'plus', cls: 'add' },
   { id: 'favs', label: tl('Gemerkt'), icon: 'heart' },
   { id: 'me', label: tl('Wir'), icon: 'user' },
 ];
@@ -3575,9 +3613,9 @@ document.addEventListener('click', async e => {
   else if (ds.clearsel) { state.evRange = null; state.evIds = null; state.groups.clear(); state.cats.clear(); state.tags.clear(); state.preset = null; state.q = ''; state.sq = ''; state.io = null; state.level = 0; state.listLimit = 40; refresh(); }
   else if (ds.clearonly) { state.onlyPlace = null; refresh(); }
   else if (ds.tagx) { state.tags.delete(ds.tagx); state.preset = null; state.listLimit = 40; refresh(); if (view().type === 'list') renderPanel(); }
-  else if (ds.opencat) { ASK.open = ds.opencat; ASK.u = null; state.sq = ''; stack = [{ type: 'list' }]; go({ type: 'search' }, 'full'); setTab('search'); setTimeout(() => document.querySelector('.subcard')?.scrollIntoView({ block: 'center' }), 60); }
+  else if (ds.opencat) { ASK.open = ds.opencat; ASK.u = null; state.sq = ''; stack = [{ type: 'list' }]; go({ type: 'search' }, 'full'); setTab('map'); setTimeout(() => document.querySelector('.subcard')?.scrollIntoView({ block: 'center' }), 60); }
   else if (ds.onlyplace) { const p = byId.get(ds.onlyplace); state.onlyPlace = p.id; stack = [{ type: 'list' }]; setTab('map'); refresh(); renderPanel(); setSize('peek'); map.setView([p.lat, p.lon], Math.max(map.getZoom(), 16)); }
-  else if (ds.opensearch) { stack = [{ type: 'list' }]; go({ type: 'search' }, 'full'); setTab('search'); if (ds.opensearch === 'voice') startVoice(); else setTimeout(() => $('#q')?.focus(), 60); }
+  else if (ds.opensearch) { stack = [{ type: 'list' }]; go({ type: 'search' }, 'full'); setTab('map'); if (ds.opensearch === 'voice') startVoice(); else setTimeout(() => $('#q')?.focus(), 60); }
   else if (ds.unk) { state.showUnknown = !state.showUnknown; refresh(); }
   else if (ds.reset) { state.filters.clear(); state.io = null; state.preset = null; state.showUnknown = false; refresh(); renderPanel(); }
   else if (ds.more) { state.listLimit += 40; renderPanel(); }
@@ -3675,7 +3713,6 @@ document.addEventListener('change', e => {
 $('#sos').innerHTML = `${svg('bolt')}<span>${tl('Dringend')}</span>`;
 $('#sos').onclick = () => { stack = [{ type: 'list' }]; go({ type: 'sos' }, 'full'); locate(false); };
 $('#locate').innerHTML = svg('locate');
-$('#addFab').innerHTML = svg('plus');
 $('#locate').onclick = () => locate(true);
 document.addEventListener('input', e => {
   if (e.target.id !== 'q') return;

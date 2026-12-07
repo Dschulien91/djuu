@@ -27,29 +27,28 @@ function subCardHtml(id, kind) {
 }
 function searchView() {
   const grid = (title, list, kind, extra = '') => `<div class="sec"><h4>${title}</h4><div class="stiles">${list.map(id => tileHtml(id, kind)).join('')}${extra}</div></div>`;
-  const sos = `<div class="stilewrap"><button type="button" class="stile sos" data-sosopen="1"><span class="stic">${svg('bolt', '')}</span><span class="stlabel">${tl('Jetzt dringend')}</span></button></div>`;
-  return `<div class="ph"><h2>${tl('Was sucht ihr?')}</h2></div>
+  // v1.02: the page behind the search bar on the map (no tab of its own); "Dringend" stays the red button on the map,
+  // the filter the button on the map, so here only "Wo"
+  return `<div class="ph"><button type="button" class="round" data-home="1" aria-label="${tl('Zurück zur Karte')}">${svg('back')}</button><h2>${tl('Was sucht ihr?')}</h2></div>
     <form class="searchfield ask" id="askForm" role="search">${svg('sparkle')}<label for="q" class="sr">${tl('Suche')}</label><input id="q" type="search" placeholder="${tl('Suchen oder frag Djuu …')}" autocomplete="off" enterkeyhint="search" value="${esc(state.sq)}">
       ${Speech ? `<button type="button" class="micbtn" data-voice="1" aria-label="${tl('Spracheingabe starten')}">${svg('mic')}</button>` : ''}</form>
     <div id="searchRes">${ASK.u ? askResultsHtml() : searchResults()}</div>
     <div id="searchHome"${state.sq || ASK.u ? ' hidden' : ''}>
       ${foldsHtml()}
       ${grid(tl('Erleben'), ERLEBEN, 'erleben')}
-      ${grid(tl('Service'), SERVICE, 'service', sos)}
+      ${grid(tl('Service'), SERVICE, 'service')}
       <div class="sec"><h4>${tl('Schnelle Fragen')}</h4><ol class="list">${PRESETS.filter(p => !p.quick && (hasDog() || !/hund/.test(p.id))).map(p => `<li><button type="button" class="item" data-preset="${p.id}"><span class="badge" style="--c:var(--brand)">${svg(p.icon, '')}</span><span><h3>${esc(p.label)}</h3></span><span></span></button></li>`).join('')}</ol></div>
       <button type="button" class="btn" data-group-all="1">${tl('Alle Orte zeigen')}</button>
-      ${ASK.wo || ASK.fi ? `<div class="sticky-bar"><button type="button" class="btn big primary" data-showmap="1">${nf.format(shownTotal())} ${tl('Orte zeigen')}</button></div>` : ''}
+      ${ASK.wo ? `<div class="sticky-bar"><button type="button" class="btn big primary" data-showmap="1">${nf.format(shownTotal())} ${tl('Orte zeigen')}</button></div>` : ''}
     </div>`;
 }
-// Wo and Filter: closed rows that say what is set; opened, they work exactly like the Gebiet and Filter pages
+// Wo: a closed row that says what is set; opened, it works exactly like the Gebiet page
 function foldsHtml() {
-  const fl = [...state.filters].map(f => FILTER_LABEL[f] || f).concat(state.io ? [TAG_LABEL[state.io] || state.io] : []);
   const row = (key, icon, title, sub, open, set) => `<button type="button" class="sfold${set ? ' set' : ''}" data-sfold="${key}" aria-expanded="${open}">
       <span class="sfic">${svg(icon)}</span><span class="sftx"><b>${title}</b><small>${esc(sub)}</small></span>${svg('up')}</button>`;
-  return `<div class="sfolds">
+  return `<div class="sfolds one">
     ${row('wo', 'pin', tl('Wo'), areaLabel(), ASK.wo, state.area.type !== 'all')}
-    ${row('fi', 'filter', tl('Filter'), fl.length ? fl.slice(0, 3).join(', ') + (fl.length > 3 ? ` +${fl.length - 3}` : '') : tl('Keine'), ASK.fi, !!fl.length)}
-    ${ASK.wo ? `<div class="sfbody">${areaBody()}</div>` : ASK.fi ? `<div class="sfbody">${filtersBody()}</div>` : ''}</div>`;
+    ${ASK.wo ? `<div class="sfbody">${areaBody()}</div>` : ''}</div>`;
 }
 
 // ---------- what Djuu understood ----------

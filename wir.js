@@ -621,14 +621,43 @@ function showWelcome() {
   const el = document.createElement('div');
   el.id = 'welcome'; el.className = 'welcome'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', tl('Willkommen'));
   el.innerHTML = `<i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="b4"></i>
-    <div class="wmid">${LOGO}<p>${tl('Spielplätze, Termine und Kurse für Familien in Hamburg.')}</p></div>
+    <div class="wmid">${LOGO}<p>${tl('Spielplätze, Termine und Kurse für Familien in Hamburg.')}</p><p class="wsub">${tl('Mit Tipps, Bewertungen und Orten, die Familien selbst eintragen.')}</p></div>
     <div class="wbot"><button type="button" class="btn big" data-welcome="go">${tl('Los geht’s')}</button><button type="button" class="linkbtn" data-welcome="account">${tl('Ich habe schon ein Konto')}</button></div>`;
   document.body.appendChild(el);
 }
+// v1.02: after "Los geht's" two optional questions (ages, home), so the map and the suggestions fit at once; both stay
+// on this phone (a guest has no account), "Überspringen" leaves everything empty
 function closeWelcome(next) {
   store.welcomed = true; save();
+  if (next === 'go') return welcomeAsk();
+  if (next === 'done') return welcomeDone();
   $('#welcome')?.remove();
   if (next === 'account') openWir('login');
+}
+const WELCOME_AGES = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
+function welcomeAsk() {
+  const el = $('#welcome'); if (!el) return;
+  el.classList.add('ask');
+  el.innerHTML = `<i class="b1"></i><i class="b3"></i>
+    <div class="wmid wq"><h2>${tl('Für wen sucht ihr?')}</h2><p>${tl('Freiwillig. Dann zeigt Djuu gleich, was zu euch passt. Bleibt nur auf diesem Gerät.')}</p>
+      <p class="wlabel" id="wAgesL">${tl('Wie alt sind eure Kinder?')}</p>
+      <div class="wages" role="group" aria-labelledby="wAgesL">${WELCOME_AGES.map(a => `<button type="button" class="wage" data-wage="${a}" aria-pressed="false">${a === 0 ? tl('unter 1') : a === 10 ? '10+' : a}</button>`).join('')}</div>
+      <label class="wlabel" for="wHome">${tl('Wo wohnt ihr?')}</label><input id="wHome" maxlength="40" placeholder="${tl('PLZ oder Stadtteil')}" autocomplete="postal-code"></div>
+    <div class="wbot"><button type="button" class="btn big" data-welcome="done">${tl('Fertig')}</button><button type="button" class="linkbtn" data-welcome="skip">${tl('Überspringen')}</button></div>`;
+}
+async function welcomeDone() {
+  const el = $('#welcome'), home = $('#wHome')?.value.trim() || '', y = new Date().getFullYear();
+  const ages = [...(el?.querySelectorAll('.wage[aria-pressed="true"]') || [])].map(b => +b.dataset.wage);
+  for (const a of ages) store.profile.kids.push({ id: pbId(), name: '', ym: String(y - a) }); // year only: an age range, no birthday
+  if (ages.length) save();
+  el?.remove();
+  if (home) {
+    if (!GEO.plz.length) await loadGeo();
+    setHome(home);
+    const h = homeOf();
+    if (h) map.setView([h.lat, h.lon], 15);
+  }
+  refresh(); renderPanel();
 }
 
 // ---------- The person who created the Wir (families.founder) ----------
@@ -1262,6 +1291,7 @@ document.addEventListener('click', e => {
     if (view().page === 'dog') back(); else renderPanel();
   }
   else if (d.welcome) closeWelcome(d.welcome);
+  else if (d.wage) { const on = t.getAttribute('aria-pressed') !== 'true'; t.setAttribute('aria-pressed', on); t.classList.toggle('on', on); }
   else if (d.onb) {
     if (W.onb === 1) {
       const name = $('#onbName').value.trim();
