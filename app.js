@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '1.09';
+const VERSION = '1.10';
 // djuu.de/#diag: a small box with what the map is doing and the last errors, to find a fault on a phone (counts only,
 // nothing personal: no names, places or coordinates)
 const DIAG_ERR = [];
@@ -1103,7 +1103,9 @@ function drawArea() {
 function setArea(a, fit = true) {
   state.area = a; store.area = a; save();
   drawArea(); state.listLimit = 40; refresh();
-  if (!fit) return;
+  if (fit) fitArea(a);
+}
+function fitArea(a = state.area) {
   if (areaLayer && areaLayer.getBounds) map.fitBounds(areaLayer.getBounds(), { padding: [30, 30] });
   else if (a.type === 'district') { const ns = dNames(a), pts = places.filter(p => ns.includes(p.district)).map(p => [p.lat, p.lon]); if (pts.length) map.fitBounds(pts, { padding: [30, 30], maxZoom: 15 }); }
 }
@@ -1266,7 +1268,9 @@ function selectionHtml() {
   const only = state.onlyPlace && byId.get(state.onlyPlace);
   if (only) return `<div class="row selrow"><button type="button" class="chip selchip" data-clearonly="1">${svg('check')}${tl('Nur dieser Ort')} ${x}</button></div>`;
   const label = state.q ? `„${state.q}“` : state.preset ? PRESETS.find(p => p.id === state.preset).label : state.groups.size ? (g ? g.label : tl('Mehrere Kategorien')) : '';
-  if (!label && !state.io) return firstLook() && !state.drawing ? quickRowHtml() : '';
+  // v1.10: a chosen "Wo" always shows on the map (it is kept between visits, and the map looked empty without a hint)
+  const wo = state.area.type === 'all' ? '' : `<span class="chip selchip split"><button type="button" class="selname" data-open="area" aria-label="${tl('{name} ändern', { name: esc(areaLabel()) })}">${svg('pin')}${esc(areaLabel())}</button><button type="button" class="selx" data-area="all" aria-label="${esc(areaLabel())} ${tl('entfernen')}">${x}</button></span>`;
+  if (!label && !state.io) return firstLook() && !state.drawing ? quickRowHtml(wo) : wo ? `<div class="row selrow">${wo}</div>` : '';
   // one row: the category (its name opens it in Suchen, ✕ removes it with everything), then only the chosen sub-categories
   const canOpen = g && TAGS[g.id] && !g.offers && !state.q && !state.preset;
   const cat = !label ? '' : canOpen
@@ -1277,12 +1281,12 @@ function selectionHtml() {
   const subs = shown.map(t => `<span class="chip subsel"><span>${svg('check')}${esc(t.label)}</span><button type="button" class="selx" data-tagx="${t.id}" aria-label="${esc(t.label)} ${tl('entfernen')}">${x}</button></span>`).join('')
     + (rest ? `<button type="button" class="chip subsel plusn" data-opencat="${g.id}" aria-label="${tl('{n} weitere Unterkategorien', { n: rest })}">+${rest}</button>` : '');
   const io = state.io ? `<button type="button" class="chip selchip" data-io="${state.io}">${svg('check')}${esc(TAG_LABEL[state.io])} ${x}</button>` : '';
-  return `<div class="row selrow">${cat}${subs}${io}</div>`;
+  return `<div class="row selrow">${wo}${cat}${subs}${io}</div>`;
 }
 // first look: a few shortcuts under the search bar (the quick questions of Suchen, shorter)
-function quickRowHtml() {
+function quickRowHtml(lead = '') {
   const c = (attrs, icon, label) => `<button type="button" class="chip quick" ${attrs}>${svg(icon)}${label}</button>`;
-  return `<div class="row selrow quickrow">${c('data-preset="spielplaetze"', 'playground', tl('Spielplätze'))}${c('data-preset="regen"', 'house', tl('Drinnen spielen'))}
+  return `<div class="row selrow quickrow">${lead}${c('data-preset="spielplaetze"', 'playground', tl('Spielplätze'))}${c('data-preset="regen"', 'house', tl('Drinnen spielen'))}
     ${c('data-group="gastro"', 'cup', tl('Essen mit Kindern'))}${c('data-group="sanitaer"', 'baby', tl('Wickeln & WC'))}</div>`;
 }
 // One level at a time: 0 = Erleben or Service, 1 = categories of that mode, 2 = tags of the chosen category (old top row, unused on the map now).
@@ -3975,6 +3979,7 @@ $('#panelBody').innerHTML = `<div class="ph"><h2>${tl('Lade Orte …')}</h2></di
     else if (!/^#(dj_|u_|o=)/.test(location.hash) && !byId.has(location.hash.slice(1))) startNear();
     if (!locate.started) locateIfAllowed();
     refresh();
+    if (state.area.type !== 'all' && state.area.center !== 'me' && !/^#(dj_|u_|o=)/.test(location.hash)) fitArea();
     renderPanel();
     hideSplash();
     loadGeo().then(drawMyPlaces);
