@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '1.10';
+const VERSION = '1.11';
 // djuu.de/#diag: a small box with what the map is doing and the last errors, to find a fault on a phone (counts only,
 // nothing personal: no names, places or coordinates)
 const DIAG_ERR = [];
@@ -985,6 +985,7 @@ function drawMyPlaces() {
   const key = JSON.stringify(own);
   if (key === myKey) return;
   myKey = key; myLayer.clearLayers();
+  fitMineLate();
   for (const p of own) {
     if (!p.exact) myLayer.addLayer(L.circle([p.lat, p.lon], { radius: 400, interactive: false, color: '#1F1B4D', weight: 1.5, opacity: 0.55, dashArray: '4 6', fillColor: '#1F1B4D', fillOpacity: 0.04 }));
     myLayer.addLayer(L.marker([p.lat, p.lon], { interactive: false, keyboard: false, zIndexOffset: 900, icon: L.divIcon({ className: '', iconSize: [36, 36], iconAnchor: [18, 42],
@@ -1268,7 +1269,7 @@ function selectionHtml() {
   const only = state.onlyPlace && byId.get(state.onlyPlace);
   if (only) return `<div class="row selrow"><button type="button" class="chip selchip" data-clearonly="1">${svg('check')}${tl('Nur dieser Ort')} ${x}</button></div>`;
   const label = state.q ? `„${state.q}“` : state.preset ? PRESETS.find(p => p.id === state.preset).label : state.groups.size ? (g ? g.label : tl('Mehrere Kategorien')) : '';
-  // v1.10: a chosen "Wo" always shows on the map (it is kept between visits, and the map looked empty without a hint)
+  // v1.10: a chosen "Wo" always shows on the map (without a hint the map looked empty)
   const wo = state.area.type === 'all' ? '' : `<span class="chip selchip split"><button type="button" class="selname" data-open="area" aria-label="${tl('{name} ändern', { name: esc(areaLabel()) })}">${svg('pin')}${esc(areaLabel())}</button><button type="button" class="selx" data-area="all" aria-label="${esc(areaLabel())} ${tl('entfernen')}">${x}</button></span>`;
   if (!label && !state.io) return firstLook() && !state.drawing ? quickRowHtml(wo) : wo ? `<div class="row selrow">${wo}</div>` : '';
   // one row: the category (its name opens it in Suchen, ✕ removes it with everything), then only the chosen sub-categories
@@ -3891,12 +3892,29 @@ function locate(center) {
 // v0.96: the map opens on the family's own part of town at district zoom: Zuhause, and where they are when the browser
 // already allows the location (never asks for it). Without either it stays on the whole city.
 const NEAR_HH = L.latLngBounds([53.35, 9.65], [53.8, 10.35]);
+// v1.11: with Meine Orte (addresses or postcodes) the map opens showing all of them; without any it opens on Zuhause or
+// my position as before. Meine Orte that arrive from the server a moment later still count, until the map is moved.
+const myPoints = () => {
+  const ps = savedPlaces().map(p => [p.lat, p.lon]).filter(pt => NEAR_HH.contains(pt));
+  const h = store.ev?.home;
+  return ps.length ? ps : h?.lat && NEAR_HH.contains([h.lat, h.lon]) ? [[h.lat, h.lon]] : [];
+};
+function fitMine() {
+  const ps = myPoints(); if (!ps.length) return false;
+  // room for the search bar and chips above, the folded panel below
+  if (ps.length === 1) map.setView(ps[0], 15, { animate: false });
+  else map.fitBounds(ps, { paddingTopLeft: [40, 150], paddingBottomRight: [40, 130], maxZoom: 15, animate: false });
+  return true;
+}
+const START = { at: 0, moved: false, fitted: false };
+function fitMineLate() { if (START.at && !START.fitted && !START.moved && Date.now() - START.at < 30000 && fitMine()) START.fitted = true; }
 function startNear() {
-  let moved = false;
-  map.once('dragstart', () => { moved = true; });
+  START.at = Date.now();
+  map.once('dragstart', () => { START.moved = true; });
+  if (fitMine()) { START.fitted = true; return; } // my position still shows (locateIfAllowed at the start)
   const h = homeOf();
   if (h && NEAR_HH.contains([h.lat, h.lon])) map.setView([h.lat, h.lon], 15, { animate: false });
-  locateIfAllowed(me => { if (!moved && NEAR_HH.contains(me)) map.setView(me, 15); });
+  locateIfAllowed(me => { if (!START.moved && !START.fitted && NEAR_HH.contains(me)) map.setView(me, 15); });
 }
 // v0.99: my position is always on the map when the browser already allows it (it never asks by itself)
 function locateIfAllowed(center = false) {
@@ -3975,11 +3993,11 @@ $('#panelBody').innerHTML = `<div class="ph"><h2>${tl('Lade Orte …')}</h2></di
     markDogRuns();
     if (typeof commStart === 'function') commStart(); // approved entries of everyone (kept copy at once, news from the server later)
     addUserPlaces();
-    if (store.area && store.area.type) { state.area = store.area; drawArea(); if (state.area.center === 'me') locate(false); }
-    else if (!/^#(dj_|u_|o=)/.test(location.hash) && !byId.has(location.hash.slice(1))) startNear();
+    // v1.11: "Wo" starts at Ganz Hamburg with every visit (Julian: a kept one made the map look empty)
+    if (store.area && store.area.type !== 'all') { store.area = { type: 'all' }; save(); }
+    if (!/^#(dj_|u_|o=)/.test(location.hash) && !byId.has(location.hash.slice(1))) startNear();
     if (!locate.started) locateIfAllowed();
     refresh();
-    if (state.area.type !== 'all' && state.area.center !== 'me' && !/^#(dj_|u_|o=)/.test(location.hash)) fitArea();
     renderPanel();
     hideSplash();
     loadGeo().then(drawMyPlaces);
