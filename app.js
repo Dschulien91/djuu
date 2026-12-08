@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '1.07';
+const VERSION = '1.08';
 const CONTACT = window.DJUU_CONTACT || {}; // config.js: reports and feedback stay hidden until an address is set
 // Logo on light backgrounds, as specified in the design PDF.
 const LOGO = `<span class="logo" role="img" aria-label="djuu"><span style="color:#6B4EE6">d</span><span style="color:#0E8F84">j</span><span style="color:#D6336C">u</span><span style="color:#CC6A00">u</span>
@@ -1258,7 +1258,7 @@ function selectionHtml() {
   // one row: the category (its name opens it in Suchen, ✕ removes it with everything), then only the chosen sub-categories
   const canOpen = g && TAGS[g.id] && !g.offers && !state.q && !state.preset;
   const cat = !label ? '' : canOpen
-    ? `<span class="chip selchip split"><button type="button" class="selname" data-opencat="${g.id}" aria-label="${tl('{name} in Suchen ändern', { name: label })}">${svg(g.icon)}${esc(label)}</button><button type="button" class="selx" data-clearsel="1" aria-label="${esc(label)} ${tl('entfernen')}">${x}</button></span>`
+    ? `<span class="chip selchip split"><button type="button" class="selname" data-opencat="${g.id}" aria-label="${tl('{name} ändern', { name: label })}">${svg(g.icon)}${esc(label)}</button><button type="button" class="selx" data-clearsel="1" aria-label="${esc(label)} ${tl('entfernen')}">${x}</button></span>`
     : `<button type="button" class="chip selchip" data-clearsel="1" aria-label="${esc(label)} ${tl('entfernen')}">${svg(g && !state.q && !state.preset ? g.icon : 'check')}${esc(label)} ${x}</button>`;
   const chosen = g && TAGS[g.id] && !g.offers ? TAGS[g.id].filter(t => state.tags.has(t.id)) : [];
   const shown = chosen.slice(0, 3), rest = chosen.length - shown.length; // more than three: the others as "+N"
@@ -1284,7 +1284,7 @@ function rowHtml() {
   return q + MODES.map(m => `<button type="button" class="chip kat${state.mode === m.id ? ' on' : ''}" data-mode="${m.id}">${m.label}</button>`).join('');
 }
 function renderTop() {
-  const nf_ = state.filters.size + (state.io ? 1 : 0), bar = $('#mapbar');
+  const nf_ = state.filters.size + (state.io ? 1 : 0) + (state.preset ? 1 : state.groups.size + state.tags.size), bar = $('#mapbar');
   if (!bar.childElementCount) {
     // the same search as in "Suchen": a tap opens it with the keyboard, the microphone starts speaking
     bar.innerHTML = `<div class="searchbar"><button type="button" class="sbmain" data-opensearch="1">${svg('sparkle')}<span>${tl('Suchen oder frag Djuu')}</span></button>
@@ -1839,9 +1839,46 @@ const shownTotal = () => last.match.length + (state.showUnknown ? last.unknown.l
 const FOPEN = new Set();
 const filterFold = (key, title, chosen, inner) => `<details class="fold ffold" data-ffold="${key}"${FOPEN.has(key) ? ' open' : ''}><summary>${title}${chosen ? ` <span class="pill">${tl('{n} gewählt', { n: chosen })}</span>` : ''}</summary><div class="ffbody">${inner}</div></details>`;
 document.addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details[data-ffold]')) d.open ? FOPEN.add(d.dataset.ffold) : FOPEN.delete(d.dataset.ffold); }, true);
+// v1.08: the categories (several possible), their sub-categories and the quick questions sit in the Filter page too, so
+// everything is in one place (Julian, 8 Dec 2026); Termine and Events have their own tab, Suchen keeps its tiles
+const FILTER_CATS = GROUPS.filter(g => !g.offers).map(g => g.id);
+const quickPresets = () => PRESETS.filter(p => !p.quick && (hasDog() || !/hund/.test(p.id)));
+function whatBlock() {
+  const pr = state.preset;
+  const on = (attr, sel, label, extra = '') => `<button type="button" class="chip${extra}${sel ? ' on' : ''}" ${attr} aria-pressed="${sel}">${label}</button>`;
+  const cats = `<div class="sec"><h4>${tl('Kategorien')}</h4><div class="fgrid">${FILTER_CATS.map(id => { const g = GROUP[id];
+    return on(`data-fcat="${id}" style="--c:${g.color}"`, state.groups.has(id), `<span class="ic">${svg(g.icon, '')}</span>${esc(g.short)}`, ' kat'); }).join('')}</div></div>`;
+  // a chosen category opens its sub-categories (closed again with a tap on the title); a quick question brings its own
+  const subs = pr ? '' : [...state.groups].filter(id => TAGS[id] && !GROUP[id].offers).map(id => {
+    const list = tagCounts(GROUP[id]).map(([t]) => t);
+    return filterFold('sub_' + id, GROUP[id].label, list.filter(t => state.tags.has(t.id)).length,
+      `<div class="fgrid">${list.map(t => { const sel = state.tags.has(t.id); return on(`data-ftag="${t.id}"`, sel, `${sel ? svg('check') : ''}${esc(t.label)}`); }).join('')}</div>`);
+  }).join('');
+  const quick = filterFold('quick', tl('Schnelle Fragen'), pr ? 1 : 0,
+    `<div class="fgrid">${quickPresets().map(p => on(`data-fpreset="${p.id}"`, pr === p.id, `${pr === p.id ? svg('check') : ''}${esc(p.label)}`)).join('')}</div>`);
+  return { what: cats + subs, quick };
+}
+function pickCat(id) {
+  const g = GROUP[id];
+  if (state.preset) { state.preset = null; state.groups = new Set(); state.tags.clear(); }
+  state.cats.clear();
+  if (state.groups.has(id)) { state.groups.delete(id); const own = groupTagIds(g); for (const t of [...state.tags]) if (own.has(t)) state.tags.delete(t); FOPEN.delete('sub_' + id); }
+  else { state.groups.add(id); if (TAGS[id]) FOPEN.add('sub_' + id); }
+  const first = GROUP[[...state.groups][0]];
+  if (first) state.mode = first.mode;
+  if (!ioAllowed()) state.io = null;
+  state.level = state.groups.size ? 2 : 0; state.evIds = null; state.onlyPlace = null; state.listLimit = 40; refresh();
+}
+function pickQuick(id) {
+  const p = PRESETS.find(x => x.id === id); if (!p) return;
+  if (p.termine) return applyPreset(id);
+  if (state.preset === id) { state.preset = null; state.groups = new Set(); state.tags.clear(); state.cats.clear(); state.io = null; for (const f of p.filters) state.filters.delete(f); state.level = 0; }
+  else { state.preset = p.id; state.groups = new Set(p.groups); state.cats = new Set(p.cats || []); state.tags = new Set(p.tags || []); state.io = p.io || null; state.filters = new Set(p.filters); if (p.groups[0]) state.mode = GROUP[p.groups[0]].mode; state.level = 2; }
+  state.q = ''; state.sq = ''; state.evIds = null; state.onlyPlace = null; state.listLimit = 40; refresh();
+}
 // the filter chips themselves: on the Filter page and folded into Suchen
 function filtersBody() {
-  const gs = [...state.groups];
+  const what = whatBlock(), gs = [...state.groups];
   const fits = a => !gs.length ? UNIVERSAL_FILTERS.has(a.id) : (!a.groups || gs.some(g => a.groups.includes(g))) && !(a.nochipIn && gs.every(g => a.nochipIn.includes(g)));
   const sel = places.filter(p => inSelection(p)), counts = new Map();
   const count = id => { if (!counts.has(id)) { let n = 0; for (const p of sel) if (filterVal(p, id) === true) n++; counts.set(id, n); } return counts.get(id); };
@@ -1875,8 +1912,8 @@ function filtersBody() {
   const ageBlock = block(tl('Alter'), AGE_FILTERS.filter(a => state.filters.has(a.id)));
   const gearBlock = state.groups.has('spielen') || GEAR.some(g => state.filters.has(g.id)) ? block(tl('Spielgeräte'), GEAR.filter(g => !g.hide || state.filters.has(g.id)), true, 'geraete') : '';
   return `<p class="note">${tl('Die Zahl zeigt, bei wie vielen Orten wir es sicher wissen. Es können mehr sein.')}</p>
-    ${keyBlock}${ioBlock}
-    ${timeBlock}${attrBlock}${ageBlock}${gearBlock}
+    ${what.what}${keyBlock}${ioBlock}
+    ${timeBlock}${attrBlock}${ageBlock}${gearBlock}${what.quick}
     <label class="switch" for="unkSwitch">${tl('Orte ohne Angabe blass zeigen')} <input type="checkbox" id="unkSwitch" ${state.showUnknown ? 'checked' : ''}></label>`;
 }
 // area
@@ -3559,6 +3596,9 @@ document.addEventListener('click', async e => {
   else if (ds.group) { state.evIds = null; const same = state.groups.size === 1 && state.groups.has(ds.group); if (!same) { state.groups = new Set([ds.group]); state.cats.clear(); state.tags.clear(); state.preset = null; if (!IO_GROUPS.includes(ds.group)) state.io = null; state.listLimit = 40; } state.mode = GROUP[ds.group].mode; state.level = TAGS[ds.group] ? 2 : 1; refresh(); if (view().type !== 'list') home('peek'); }
   else if (ds.tag) { toggle(state.tags, ds.tag); state.preset = null; state.listLimit = 40; refresh(); if (view().type !== 'list') home('peek'); }
   else if (ds.io) { state.io = ds.io === 'none' || state.io === ds.io ? null : ds.io; state.preset = null; refresh(); }
+  else if (ds.fcat) pickCat(ds.fcat);
+  else if (ds.ftag) { toggle(state.tags, ds.ftag); state.preset = null; state.listLimit = 40; refresh(); }
+  else if (ds.fpreset) pickQuick(ds.fpreset);
   else if (ds.ftime !== undefined) { for (const f of TIME_FILTERS) state.filters.delete(f.id); if (ds.ftime) state.filters.add(ds.ftime); state.preset = null; refresh(); }
   else if (ds.detail) go({ type: 'detail', id: ds.detail }, 'full');
   else if (ds.sdistrict) { state.sq = ''; setArea({ type: 'district', names: [ds.sdistrict] }); home('peek'); }
@@ -3682,11 +3722,11 @@ document.addEventListener('click', async e => {
   else if (ds.clearsel) { state.evRange = null; state.evIds = null; state.groups.clear(); state.cats.clear(); state.tags.clear(); state.preset = null; state.q = ''; state.sq = ''; state.io = null; state.level = 0; state.listLimit = 40; refresh(); }
   else if (ds.clearonly) { state.onlyPlace = null; refresh(); }
   else if (ds.tagx) { state.tags.delete(ds.tagx); state.preset = null; state.listLimit = 40; refresh(); if (view().type === 'list') renderPanel(); }
-  else if (ds.opencat) { ASK.open = ds.opencat; ASK.u = null; state.sq = ''; stack = [{ type: 'list' }]; go({ type: 'search' }, 'full'); setTab('map'); setTimeout(() => document.querySelector('.subcard')?.scrollIntoView({ block: 'center' }), 60); }
+  else if (ds.opencat) { FOPEN.add('sub_' + ds.opencat); stack = [{ type: 'list' }]; go({ type: 'filters' }, 'full'); setTab('map'); }
   else if (ds.onlyplace) { const p = byId.get(ds.onlyplace); state.onlyPlace = p.id; stack = [{ type: 'list' }]; setTab('map'); refresh(); renderPanel(); setSize('peek'); map.setView([p.lat, p.lon], Math.max(map.getZoom(), 16)); }
   else if (ds.opensearch) { stack = [{ type: 'list' }]; go({ type: 'search' }, 'full'); setTab('map'); if (ds.opensearch === 'voice') startVoice(); else setTimeout(() => $('#q')?.focus(), 60); }
   else if (ds.unk) { state.showUnknown = !state.showUnknown; refresh(); }
-  else if (ds.reset) { state.filters.clear(); state.io = null; state.preset = null; state.showUnknown = false; refresh(); renderPanel(); }
+  else if (ds.reset) { state.filters.clear(); state.io = null; state.preset = null; state.groups = new Set(); state.tags.clear(); state.cats.clear(); state.level = 0; FOPEN.clear(); state.showUnknown = false; refresh(); renderPanel(); }
   else if (ds.more) { state.listLimit += 40; renderPanel(); }
   // v1.05: a place in a list: the sheet steps back and the map shows where it is, with the small card (a tap on it opens the page)
   else if (ds.id) { const p = byId.get(ds.id), fromList = view().type === 'list'; map.setView([p.lat, p.lon], Math.max(map.getZoom(), 16)); showPlace(p.id, true); if (fromList && view().type === 'card') { view().fromList = true; renderPanel(); } }
