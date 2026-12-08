@@ -91,7 +91,7 @@ svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor;
 
 /* list */
 .list { list-style: none; margin: 0; padding: 0; display: grid; }
-.item { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border: 0; border-top: 1px solid var(--line); background: none; width: 100%; text-align: left; }
+.item { display: grid; grid-template-columns: 44px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border: 0; background: none; width: 100%; text-align: left; }
 .list li:first-child .item { border-top: 0; }
 .badge { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); }
 .badge svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
@@ -373,7 +373,7 @@ textarea { min-height: 80px; resize: vertical; }
   .leaflet-bottom.leaflet-left { bottom: 0; }
   .panel[data-size="peek"] .ph { text-align: left; }
 }
-.panel[data-size="peek"] .panel-body > :not(.ph):not(.panelhead):not(.nearrow) { display: none; }
+.panel[data-size="peek"] .panel-body > :not(.ph):not(.panelhead) { display: none; }
 @media (min-width: 900px) { .panel[data-size] .panel-body > :not(.ph) { display: revert-layer; } }
 
 /* v0.11: map style picker, weather chip, photo */
@@ -1581,17 +1581,6 @@ select.alarmadd { color: var(--brand); font-weight: 600; }
 /* v0.95: a person's phone number on their page */
 .ptel { margin: 0 0 8px; font-size: 15px; overflow-wrap: anywhere; }
 
-/* v1.02 "In der Nähe": cards in the folded sheet (the list itself shows the same places when the sheet is open) */
-#app.nearpeek { --peek: 176px; }
-.nearrow { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; margin: -2px -16px 4px; padding: 2px 16px 8px; scrollbar-width: none; }
-.nearrow::-webkit-scrollbar { display: none; }
-.panel:not([data-size="peek"]) .nearrow { display: none; }
-.nearcard { flex: 0 0 78%; max-width: 300px; scroll-snap-align: start; display: flex; gap: 12px; align-items: center; text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); font: inherit; color: var(--ink); min-height: 78px; cursor: pointer; }
-.nearcard .badge { flex: none; }
-.nctx { min-width: 0; display: grid; gap: 1px; }
-.nctx b { font: 700 15px/1.25 var(--font-body); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.nctx small { color: var(--muted); font-size: 13px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.nctx .yes { color: var(--yes); font-weight: 700; }
 .ratechip { color: #9A5200; font-weight: 700; white-space: nowrap; }
 .mini .famchip { background: color-mix(in srgb, var(--brand) 12%, transparent); color: var(--brand); font-weight: 700; }
 /* the calm invitation on a place page (always the same, no pop-up): rate it, add what is missing */
@@ -1611,3 +1600,35 @@ select.alarmadd { color: var(--brand); font-weight: 600; }
 .wage { min-width: 44px; height: 44px; padding: 0 12px; border-radius: 999px; border: 2px solid rgba(255, 255, 255, .75); background: transparent; color: #fff; font: 700 15px var(--font-body); cursor: pointer; }
 .wage.on { background: #fff; color: var(--brand); border-color: #fff; }
 .welcome input { width: 100%; height: 48px; border-radius: 14px; border: 0; padding: 0 14px; font: 600 16px var(--font-body); color: var(--ink); background: #fff; }
+/* v1.03 place page: four tiles with what families ask first, the rating as a link to the reviews */
+.keytiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 12px 0 4px; }
+.keytile { display: grid; justify-items: center; gap: 4px; padding: 10px 6px; border-radius: 14px; background: var(--surface-2); color: var(--ink); text-align: center; font: 700 13px/1.2 var(--font-body); }
+.keytile svg.i { width: 22px; height: 22px; color: var(--brand); }
+.ratelink { border: 0; background: none; padding: 0; font: inherit; color: #9A5200; font-weight: 800; cursor: pointer; }
+.revsum { display: flex; align-items: baseline; gap: 8px; margin: 0 0 10px; }
+.revsum .stars-read { font-size: 22px; }
+.revsum span { color: var(--muted); font-size: 14px; }
+.mangrove { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+#reviews .wasthere { margin-bottom: 10px; }
+/* v1.04: rows without lines between them; the stars on every place (empty with (0) when no family has rated it yet) */
+.rowstars { display: flex; align-items: center; gap: 6px; margin-top: 2px; font-size: 13px; color: var(--muted); }
+.rowstars > span:first-child { letter-spacing: 1px; color: #D9D4EA; font-size: 13px; }
+.rowstars i { font-style: normal; }
+.rowstars i.f { color: #E0A100; }
+.rowstars:not(.none) > span:last-child { color: #9A5200; font-weight: 700; }
+.tools.wo { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: stretch; }
+.tools.wo .wx { display: grid; place-items: center; min-height: 56px; padding: 0 14px; border-radius: 16px; white-space: nowrap; }
+.tools.wo .sfold > svg.i:last-child { transform: none; }
+/* v1.05 explanations behind a small "i": a note opens only when asked (decorateNotes in app.js) */
+.infobtn { display: inline-grid; place-items: center; width: 22px; height: 22px; margin-left: 6px; padding: 0; border: 1.5px solid var(--muted); border-radius: 50%; background: none; color: var(--muted); font: 800 12px/1 var(--font-body); vertical-align: 2px; cursor: pointer; flex: none; }
+.infobtn[aria-expanded="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.infobtn.solo { display: flex; width: auto; height: 28px; gap: 6px; padding: 0 10px 0 4px; margin: 6px 0; border: 0; border-radius: 999px; font-weight: 700; font-size: 13px; }
+.infobtn.solo::before { content: "i"; display: inline-grid; place-items: center; width: 20px; height: 20px; border: 1.5px solid currentColor; border-radius: 50%; font-size: 11px; }
+.infobtn.solo[aria-expanded="true"] { background: none; color: var(--ink); }
+.note.tipnote { margin-top: 6px; padding: 8px 10px; border-radius: 12px; background: var(--surface-2); color: var(--ink); }
+/* v1.06 filter groups as folds (places and Termine) */
+.ffold { margin-top: 6px; }
+.ffold > summary { display: flex; align-items: center; justify-content: flex-start; gap: 8px; }
+.ffold > summary::after { margin-left: auto; }
+.ffold > summary .pill { margin-left: 4px; }
+.ffbody { padding: 10px 0 4px; }

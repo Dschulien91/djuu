@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '1.02';
+const VERSION = '1.07';
 const CONTACT = window.DJUU_CONTACT || {}; // config.js: reports and feedback stay hidden until an address is set
 // Logo on light backgrounds, as specified in the design PDF.
 const LOGO = `<span class="logo" role="img" aria-label="djuu"><span style="color:#6B4EE6">d</span><span style="color:#0E8F84">j</span><span style="color:#D6336C">u</span><span style="color:#CC6A00">u</span>
@@ -18,6 +18,29 @@ const ball = (pos, d, color, op = 1) => `<div class="ball" style="${pos};width:$
 const BALLS_THANKS = `<div class="balls" aria-hidden="true">${ball('left:10px;top:14px', 30, '#FFB3CC')}${ball('right:12px;top:30px', 40, '#7FE0D4')}${ball('left:14px;bottom:12px', 48, '#FFD166')}${ball('left:50%;bottom:10px', 24, '#6B4EE6')}${ball('right:18px;bottom:16px', 30, '#C9BDFF')}</div>`;
 const BALLS_EMPTY = `<div class="balls" aria-hidden="true">${ball('left:-34px;top:-40px', 90, '#F1ECFF')}${ball('right:10px;top:8px', 30, '#7FE0D4')}${ball('left:12px;bottom:8px', 32, '#FFB3CC')}${ball('right:-30px;bottom:-34px', 92, '#FFD166', .4)}</div>`;
 function decorateEmpty(root) { root.querySelectorAll('.empty').forEach(el => { if (!el.querySelector('.balls')) el.insertAdjacentHTML('afterbegin', BALLS_EMPTY); }); }
+// v1.05: the small grey explanations stay closed behind an "i" next to the heading or label of their part (Julian: as little
+// text as possible); without a heading the "i" sits where the note was. Kept open: notes marked .keep, offline and partial hints.
+let noteSeq = 0;
+function decorateNotes(root) {
+  root.querySelectorAll('p.note:not(.keep):not(.offline):not(.partial):not(.tipnote)').forEach(n => {
+    if (n.closest('.empty, .sticky-bar, .stick, .toast')) return;
+    const id = 'nt' + (++noteSeq);
+    n.id = id; n.hidden = true; n.classList.add('tipnote');
+    const box = n.closest('.sec, .field, .card, .subcard, details') || n.parentElement;
+    const headEl = (box && [...box.querySelectorAll('h4, label, .wlabel, summary')].find(h => !h.closest('.switchrow, .chip') && (h.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING)))
+      || (n.parentElement === root ? root.querySelector(':scope > .ph h2') : null);
+    const btn = `<button type="button" class="infobtn${headEl ? '' : ' solo'}" data-info="${id}" aria-expanded="false" aria-controls="${id}" aria-label="${esc(tl('Mehr Infos'))}">${headEl ? 'i' : esc(tl('Info'))}</button>`;
+    if (headEl) { const ex = headEl.querySelector('.infobtn'); if (ex) { ex.dataset.info += ' ' + id; return; } const sub = headEl.querySelector(':scope > .sub'); if (sub) sub.insertAdjacentHTML('beforebegin', btn); else headEl.insertAdjacentHTML('beforeend', btn); }
+    else n.insertAdjacentHTML('beforebegin', btn);
+  });
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('.infobtn'); if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const open = b.getAttribute('aria-expanded') !== 'true';
+  b.setAttribute('aria-expanded', open);
+  for (const id of b.dataset.info.split(' ')) { const n = document.getElementById(id); if (n) n.hidden = !open; }
+}, true);
 
 // ---------- Icons (24px line icons) ----------
 const ICON = {
@@ -224,7 +247,11 @@ const GEAR = [
   { id: 'wippe', label: tl('Wippe'), re: /seesaw|springy/ },
   { id: 'trampolin', label: tl('Trampolin (Spielplatz)'), re: /trampoline/ },
 ];
-const TIME_FILTERS = [{ id: 'jetzt', label: tl('Jetzt offen') }, { id: 'sonntag', label: tl('Sonntags offen') }];
+const TIME_FILTERS = [{ id: 'jetzt', label: tl('Jetzt offen') }, { id: 'heute', label: tl('Heute noch offen') }, { id: 'frueh', label: tl('Heute vor 9 Uhr') },
+  { id: 'abends', label: tl('Heute nach 18 Uhr') }, { id: 'sonntag', label: tl('Sonntags offen') }];
+// v1.05: opening hours today: still open later today, open early (by 9), open in the evening (after 18); outdoor places
+// without hours (open_always) count as open, unknown hours stay unknown
+const todayOpen = (p, test) => { const oh = p.oh; if (!oh) return p.f?.open_always ? true : null; if (oh.always) return true; const now = new Date(); return dayRanges(oh, now).some(r => test(r, now.getHours() * 60 + now.getMinutes())); };
 const AGE_FILTERS = [{ id: 'age_fit', label: tl('Passt zu unseren Kindern'), family: 1 }, { id: 'age_0', label: tl('0–3 Jahre'), from: 0, to: 36 }, { id: 'age_3', label: tl('3–6 Jahre'), from: 36, to: 84 }, { id: 'age_6', label: tl('ab 6 Jahre'), from: 72, to: 216 }];
 const FILTER_LABEL = Object.fromEntries([...TIME_FILTERS, ...ATTRS, ...GEAR, ...AGE_FILTERS].map(f => [f.id, f.label]));
 const AGES = [{ id: '0-2', label: tl('0–2 Jahre') }, { id: '3-6', label: tl('3–6 Jahre') }, { id: '7+', label: tl('ab 7 Jahre') }];
@@ -518,6 +545,9 @@ function filterVal(p, f) {
   if (f.startsWith('age_')) return ageFilter(p, f);
   if (f === 'jetzt') return openNow(p);
   if (f === 'sonntag') return opensSunday(p.oh) ?? (p.f.open_always ? true : null);
+  if (f === 'heute') return todayOpen(p, ([, b], m) => b > m);
+  if (f === 'frueh') return todayOpen(p, ([a, b]) => a <= 540 && b > 540);
+  if (f === 'abends') return todayOpen(p, ([, b]) => b > 1080);
   const v = attrVal(p, f).v;
   return v === 'yes' || v === 'limited' ? true : v === 'no' ? false : null;
 }
@@ -984,6 +1014,7 @@ function markerFor(p, unknown, og) {
   m.setZIndexOffset(store.favorites.includes(p.id) ? 600 : m._a ? 400 : 0);
   return m;
 }
+const WX_SKY = { 'clear-day': tl('sonnig'), 'clear-night': tl('klar'), 'partly-cloudy-day': tl('leicht bewölkt'), 'partly-cloudy-night': tl('leicht bewölkt'), cloudy: tl('bewölkt'), wind: tl('windig') };
 const WX_LABEL = { dry: '', fog: tl('Nebel'), rain: tl('Regen'), sleet: tl('Schneeregen'), snow: tl('Schnee'), hail: tl('Hagel'), thunderstorm: tl('Gewitter') };
 let WX = null;
 async function loadWeather() {
@@ -991,17 +1022,17 @@ async function loadWeather() {
     const r = await fetch('https://api.brightsky.dev/current_weather?lat=53.55&lon=10.0', { referrerPolicy: 'no-referrer', credentials: 'omit' });
     if (!r.ok) return;
     const w = (await r.json()).weather;
-    WX = { temp: Math.round(w.temperature), cond: w.condition };
+    WX = { temp: Math.round(w.temperature), cond: w.condition, icon: w.icon };
     if (view().type === 'list') renderPanel();
   } catch (e) { /* weather is optional */ }
 }
 function wxHtml() {
   if (!WX) return '';
   const wet = ['rain', 'sleet', 'snow', 'hail', 'thunderstorm'].includes(WX.cond), hot = WX.temp >= 26;
-  const label = `${WX.temp}°${WX_LABEL[WX.cond] ? ' ' + WX_LABEL[WX.cond] : ''}`;
+  const label = `${WX.temp}° ${WX_LABEL[WX.cond] || WX_SKY[WX.icon] || ''}`.trim();
   if (wet) return `<button type="button" class="tool wx${state.preset === 'regen' ? ' on' : ''}" data-wx="rain"><span>${esc(label)} ${tl('· Drinnen zeigen')}</span></button>`;
   if (hot) return `<button type="button" class="tool wx" data-wx="hot"><span>${esc(label)} ${tl('· Wasser zeigen')}</span></button>`;
-  return `<span class="tool wx plain"><span>${esc(label)}</span></span>`;
+  return `<span class="tool wx plain"><span>${esc(label)}</span></span>`; // v1.05: always (what to wear), with a suggestion when it rains or is hot
 }
 let meMarker = null;
 map.on('click', e => {
@@ -1129,10 +1160,12 @@ const minorPlace = p => DOG_RUN_EAT.has(p.cat) && !familyGastro(p);
 const familyPlace = p => FAMILY_CATS.has(p.cat) || !!p.f.tipp || p.cat === 'kita' || (DOG_RUN_EAT.has(p.cat) && familyGastro(p)) || (p.cat === 'hundeauslauf' && hasDog())
   || p.mine || p.user || store.favorites.includes(p.id);
 const firstLook = () => !state.groups.size && !state.cats.size && !state.q.trim() && !state.filters.size && !state.onlyPlace && !state.preset;
-// broad: ignore the first look (the filter page counts what a filter would find among all places)
-function inSelection(p, broad) {
+// v1.04: a filter narrows what is shown, it never widens it: without a category, search or quick question the places for
+// families stay the base, with filters too (before, "Sonntags offen" suddenly brought 8,000 shops and doctors)
+const familyLook = () => !state.groups.size && !state.cats.size && !state.q.trim() && !state.onlyPlace && !state.preset;
+function inSelection(p) {
   if (!ioOk(p) || !areaOk(p) || !kitaShown(p) || !transitShown(p)) return false;
-  if (broad !== true && firstLook() && !familyPlace(p)) return false;
+  if (familyLook() && !familyPlace(p)) return false;
   if (!state.groups.size && !state.cats.size) return true;
   if (state.cats.has(p.cat)) return true;
   const several = state.groups.size > 1;
@@ -1291,8 +1324,10 @@ const ioAllowed = () => state.mode === 'erleben' && (!state.groups.size || [...s
 function toolsHtml(withFilter = true) {
   const active = (state.io ? [`<button type="button" class="chip on" data-io="${state.io}">${esc(TAG_LABEL[state.io])} ${svg('close')}</button>`] : [])
     .concat([...state.filters].map(id => `<button type="button" class="chip on" data-filter="${id}">${esc(FILTER_LABEL[id])} ${svg('close')}</button>`));
-  return `<div class="tools"><button type="button" class="tool${state.area.type !== 'all' ? ' on' : ''}" data-open="area">${svg('pin')}<span>${esc(areaLabel())}</span></button>
-    ${wxHtml()}</div>
+  // v1.04: "Wo" looks like on the search page (one style for the same choice); the weather only with a suggestion
+  const wx = wxHtml();
+  return `<div class="tools wo"><button type="button" class="sfold${state.area.type !== 'all' ? ' set' : ''}" data-open="area">
+      <span class="sfic">${svg('pin')}</span><span class="sftx"><b>${tl('Wo')}</b><small>${esc(areaLabel())}</small></span>${svg('next')}</button>${wx}</div>
     ${withFilter && active.length ? `<div class="active">${active.join('')}</div>` : ''}`;
 }
 
@@ -1318,15 +1353,16 @@ window.addEventListener('popstate', () => {
   closeTop(); arm();
 });
 function go(v, size) { if (view().type === v.type && !['detail', 'wir', 'person'].includes(v.type)) stack.pop(); stack.push(v); renderPanel(); setSize(size || 'full'); }
-function back() { stack.pop(); if (!stack.length) stack = [{ type: 'list' }]; clearSel(); renderPanel(); if (view().type === 'list') setSize(desktop() ? 'full' : 'half'); else if (view().type === 'card') setSize('card'); if (view().type === 'list') setTab('map'); arm(); }
+function back() { stack.pop(); if (!stack.length) stack = [{ type: 'list' }]; clearSel(); renderPanel(); if (view().type === 'list') setSize('full'); else if (view().type === 'card') setSize('card'); if (view().type === 'list') setTab('map'); arm(); }
 function home(size = 'peek') { stack = [{ type: 'list' }]; clearSel(); renderPanel(); $('#panelBody').scrollTop = 0; setSize(size); setTab('map'); }
 function setSize(s) {
   if (desktop()) s = 'full';
   $('#panel').dataset.size = s; $('#app').dataset.size = s; arm();
 }
 function clearSel() { if (state.selected) { byId.get(state.selected)?.marker?._icon?.classList.remove('sel'); state.selected = null; } if (wiz.map) { wiz.map.remove(); wiz.map = null; } }
-const head = (title, sub = '', canBack = true) => `<div class="ph">${canBack ? `<button type="button" class="round" data-back="1" aria-label="${tl('Zurück')}">${svg('back')}</button>` : ''}
-  <h2>${title}${sub ? `<span class="sub">${sub}</span>` : ''}</h2>${canBack ? `<button type="button" class="round" data-home="1" aria-label="${tl('Schließen')}">${svg('close')}</button>` : ''}</div>`;
+// page titles have no subtitle (Julian, 8 Dec 2026): the second argument is ignored
+const head = (title, _sub = '', canBack = true) => `<div class="ph">${canBack ? `<button type="button" class="round" data-back="1" aria-label="${tl('Zurück')}">${svg('back')}</button>` : ''}
+  <h2>${title}</h2>${canBack ? `<button type="button" class="round" data-home="1" aria-label="${tl('Schließen')}">${svg('close')}</button>` : ''}</div>`;
 
 let stayType = null; // a view that renders again keeps its scroll position (filter chips), a new view starts at the top
 async function renderPanel() {
@@ -1356,8 +1392,7 @@ async function renderPanel() {
   else if (v.type === 'report') body.innerHTML = reportView(v.id);
   else if (v.type === 'wizard') { renderWizard(); return; }
   else if (v.type === 'thanks') body.innerHTML = v.html;
-  $('#app').classList.toggle('nearpeek', v.type === 'list' && !!body.querySelector('.nearrow')); // the folded sheet is taller with the cards
-  decorateEmpty(body);
+  decorateEmpty(body); decorateNotes(body);
   if (v.type !== 'detail' && v.type !== 'rate' && v.type !== 'list' && !(stayType === v.type && ['evfilters', 'evtopics', 'events', 'evsettings', 'evplace'].includes(v.type))) body.scrollTop = 0;
   stayType = v.type;
 }
@@ -1388,7 +1423,7 @@ function listView() {
   const u = only ? 0 : last.unknown.length;
   const sub = state.filters.size && !only
     ? `${nf.format(last.match.length)} ${tl('passen sicher')}${u ? ` · ${nf.format(u)} ${tl('ohne Angabe')} <button type="button" data-unk="1">${state.showUnknown ? tl('ausblenden') : tl('auch zeigen')}</button>` : ''}`
-    : `${first ? tl('Empfohlen zuerst,') : tl('Nächste zuerst,')} ${state.area.type === 'radius' ? tl('ab Mittelpunkt') : state.me ? tl('von dir aus') : tl('ab Kartenmitte')}`;
+    : ''; // v1.03: no "Nächste zuerst, ab Kartenmitte" line: the title says it
   // offline: one calm line (the places work from the stored copy, the map background needs the network)
   const offline = navigator.onLine === false ? `<p class="note offline">${tl('Offline: Orte und Öffnungszeiten gehen, die Karte lädt erst wieder mit Netz.')}</p>` : '';
   // today for the family: counted exactly as Termine › Für euch shows it, a tap opens that view
@@ -1397,10 +1432,11 @@ function listView() {
   const breakCard = ferienCard(21);
   const famCard = breakCard || todayFits && !state.filters.size ? breakCard + (!todayFits || state.filters.size ? '' : `<button type="button" class="askcard" data-evtodaycard="1" style="width:100%;border:0;text-align:left;margin:0 0 8px"><div><b>${esc(tl('Heute passend: {what}', { what: todayText }))}</b><span>${tl('für')} ${esc(familyAges().map(k => k.name).join(', ') || tl('euch'))}</span></div>${svg('cal')}</button>`) : '';
   const chosen = state.groups.size || state.q || state.preset;
-  // the title: "In der Nähe" on the first look (a count of all places says nothing), the count once something is chosen
-  const title = first ? tl('In der Nähe') : `${nf.format(shown.length)} ${shown.length === 1 ? tl('Ort') : tl('Orte')}${only ? ' · ' + tl('Nur dieser Ort') : chosen ? ' · ' + esc(topTitle()) : ''}`;
-  const cards = !only && sorted.length ? `<div class="nearrow">${sorted.slice(0, 6).map(([d, p]) => nearCard(p, d)).join('')}</div>` : '';
-  return `${panelHead(title)}${cards}<p class="sub panelsub">${sub}</p>${offline}${toolsHtml()}${famCard}
+  // the title on the first look (a count of all places says nothing): "In deiner Nähe" with my position, else "Hier auf der
+  // Karte" (sorted from the middle of the map, so moving the map changes the list); the count once something is chosen
+  const title = first ? (state.me ? tl('In deiner Nähe') : tl('Hier auf der Karte')) : `${nf.format(shown.length)} ${shown.length === 1 ? tl('Ort') : tl('Orte')}${only ? ' · ' + tl('Nur dieser Ort') : chosen ? ' · ' + esc(topTitle()) : ''}`;
+  // v1.05: the folded sheet shows only the title (the map keeps its room); a tap opens the whole list
+  return `${panelHead(title)}${sub ? `<p class="sub panelsub">${sub}</p>` : ''}${offline}${toolsHtml()}${famCard}
     ${sorted.length ? `<ol class="list">${sorted.slice(0, state.listLimit).map(rowOf).join('')}</ol>
     ${sorted.length > state.listLimit ? `<button type="button" class="more" data-more="1">${tl('Mehr anzeigen')}</button>` : ''}`
     : `<div class="empty"><b>${tl('Hier ist nichts dabei.')}</b>${state.area.type !== 'all' ? tl('Probier ein größeres Gebiet oder weniger Filter.') : tl('Probier weniger Filter oder zoom raus.')}</div>`}`;
@@ -1435,7 +1471,10 @@ function ratingOf(p) {
   return m ? { avg: m, n: 0 } : null;
 }
 const starsText = r => `★ ${nf1.format(r.avg)}${r.n ? ` (${nf.format(r.n)})` : ''}`;
-const ratingChip = p => { const r = ratingOf(p); return r ? `<span class="ratechip" aria-label="${esc(tl('Bewertung {n} von 5', { n: nf1.format(r.avg) }))}">${starsText(r)}</span>` : ''; };
+const starsRow = p => {
+  const r = ratingOf(p), full = r ? Math.round(r.avg) : 0;
+  return `<span class="rowstars${r ? '' : ' none'}" aria-label="${esc(r ? tl('Bewertung {n} von 5', { n: nf1.format(r.avg) }) : tl('Noch keine Bewertung'))}"><span aria-hidden="true">${[1, 2, 3, 4, 5].map(i => `<i${i <= full ? ' class="f"' : ''}>★</i>`).join('')}</span><span aria-hidden="true">${r ? nf1.format(r.avg) + (r.n ? ` (${nf.format(r.n)})` : '') : '(0)'}</span></span>`;
+};
 // "In der Nähe" on the first look: places families go to (not WC, pharmacy, stop or Kita), the best first: kind, Djuu-Tipp,
 // saved, the families' ratings, open now, and distance (1 km weighs like a Djuu-Tipp's third)
 const outing = p => groupOf(p).mode === 'erleben' && !minorPlace(p) && p.cat !== 'kita';
@@ -1443,20 +1482,16 @@ function suggestScore(p, d) {
   const r = ratingOf(p), on = openNow(p);
   return (RANK_CAT[p.cat] ?? 10) + (p.f.tipp ? 30 : 0) + (store.favorites.includes(p.id) ? 10 : 0) + (r ? (r.avg - 3) * 6 + Math.min(r.n, 10) : 0) + (on === true ? 8 : on === false ? -12 : 0) - d / 100;
 }
-const nearCard = (p, d) => { const on = openNow(p);
-  return `<button type="button" class="nearcard" data-id="${p.id}">${markedBadge(p)}<span class="nctx"><b>${esc(p.name)}</b>
-    <small>${esc(CAT_LABEL[p.cat] || '')}</small><small>${fmtDist(d)}${on === true ? ` · <span class="yes">${tl('offen')}</span>` : ''}${ratingChip(p) ? ' · ' + ratingChip(p) : ''}</small></span></button>`; };
 // opts.hours: say "Öffnungszeiten unbekannt" when nothing is known (Dringend)
 function itemHtml(p, d, opts = {}) {
   const yes = liveChip(p) + (p.user ? `<span class="famchip">${tl('Von Familien eingetragen')}</span>` : '') + [...p.tags].filter(t => PROP_TAGS.has(t)).slice(0, 2).map(t => `<span>${esc(TAG_LABEL[t])}</span>`)
     .concat(dogChip(dogOf(p)) || [])
     .concat(chipAttrs(p).map(a => `<span>${esc(a.label)}</span>`)).join('');
   const ot = openText(p) || (opts.hours ? `<span class="muted">${tl('Öffnungszeiten unbekannt')}</span>` : '');
-  const rc = ratingChip(p);
   const maybe = AGE_MAYBE.has(p.id) ? `<span class="maybe">${tl('Alter: passt vermutlich')}</span>` : '';
   return `<li><button type="button" class="item" data-id="${p.id}">${markedBadge(p)}
-    <span><h3>${esc(p.name)}</h3><span class="meta">${esc(CAT_LABEL[p.cat] || '')}${ot ? ' · ' + ot : ''}${rc ? ' · ' + rc : ''}</span>${yes || maybe ? `<span class="mini">${yes}${maybe}</span>` : ''}</span>
-    <span class="dist">${fmtDist(d)}</span></button></li>`;
+    <span><h3>${esc(p.name)}</h3><span class="meta">${esc(CAT_LABEL[p.cat] || '')}${ot ? ' · ' + ot : ''}</span>${starsRow(p)}${yes || maybe ? `<span class="mini">${yes}${maybe}</span>` : ''}</span>
+    <span class="dist">${state.me || state.area.type === 'radius' ? fmtDist(d) : esc(dLabel(p.district || ''))}</span></button></li>`;
 }
 
 // detail
@@ -1477,8 +1512,8 @@ function cardView(id) {
     .concat(chipAttrs(p).map(a => `<span>${esc(a.label)}</span>`)).concat(!TRANSIT_CATS.has(p.cat) && liftWarn([p.lat, p.lon]) ? [`<span class="livechip bad">${tl('Aufzug außer Betrieb')}</span>`] : []).join('');
   return `<div class="pincard"><button type="button" class="pinmain" data-detail="${id}">${markedBadge(p)}
       <span><h3>${esc(p.name)}</h3>
-      <span class="meta">${esc(CAT_LABEL[p.cat] || '')}${ot ? ' · ' + ot : ''}${state.me ? ' · ' + fmtDist(d) : ''}</span>${yes ? `<span class="mini">${yes}</span>` : ''}</span></button>
-    <button type="button" class="round" data-home="peek" aria-label="${tl('Schließen')}">${svg('close')}</button></div>
+      <span class="meta">${esc(CAT_LABEL[p.cat] || '')}${ot ? ' · ' + ot : ''}${state.me ? ' · ' + fmtDist(d) : ''}</span>${starsRow(p)}${yes ? `<span class="mini">${yes}</span>` : ''}</span></button>
+    <button type="button" class="round" ${view().fromList ? 'data-back="1"' : 'data-home="peek"'} aria-label="${view().fromList ? tl('Zurück zur Liste') : tl('Schließen')}">${svg('close')}</button></div>
     <div class="pinacts"><a class="btn primary" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=walking" target="_blank" rel="noopener">${svg('route')}${tl('Route')}</a>
       <button type="button" class="btn${fav ? ' on' : ''}" data-fav="${id}" aria-label="${fav ? tl('Gemerkt') : tl('Merken')}">${svg('heart')}</button>
       <button type="button" class="btn" data-detail="${id}">${tl('Details')}</button></div>`;
@@ -1577,6 +1612,8 @@ function stationLine(pos, selfId) {
 // one broken lift of many (Hauptbahnhof) is told on the page itself
 const liftWarn = pos => { const ns = nearStation(pos); if (!ns) return false; const L = stationLifts(ns[0]); return L.bad > 0 && L.ok === 0; };
 const liftWarnChip = () => `<span class="tag reg">${tl('Aufzug außer Betrieb')}</span>`;
+const KEY_FACTS = new Set(['kostenlos', 'kleinkind', 'wickeltisch', 'drinnen']);
+const OUTSIDE_CATS = new Set(['spielplatz', 'abenteuer', 'park', 'picknick', 'grillplatz', 'freizeit']);
 async function detailView(id) {
   const p = byId.get(id), f = p.f;
   const d = dist(origin(), [p.lat, p.lon]);
@@ -1602,6 +1639,15 @@ async function detailView(id) {
   const cm = (f.image?.[0] || '').match(/commons(?:\.m)?\.wikimedia\.org\/wiki\/(?:Special:FilePath\/|File:)(.+)$/i) || (f.image?.[0] || '').match(/^File:(.+)$/);
   const stars = f.rating ? Math.round(+f.rating[0] / 2) / 10 : null;
   const photos = await photoTags(mine.flatMap(c => c.photoIds || [])); // review photos stay with their review
+  // v1.03 "Auf einen Blick": up to four tiles with what families ask first (price, inside or outside, age, changing table);
+  // only what is known, never a guess; these facts are not repeated under Ausstattung
+  const kv = id => attrVal(p, id).v, rt = ratingOf(p);
+  const keyTiles = [
+    kv('kostenlos') === 'yes' ? ['check', tl('Kostenlos')] : kv('kostenlos') === 'no' ? ['card', tl('Mit Eintritt')] : null,
+    p.tags.has('drinnen') ? ['house', tl('Drinnen')] : p.tags.has('draussen') || OUTSIDE_CATS.has(p.cat) ? ['tree', tl('Draußen')] : null,
+    ages.length ? ['baby', ages.map(a => AGES.find(x => x.id === a)?.label || a).join(', ')] : kv('kleinkind') === 'yes' ? ['baby', tl('Für Kleinkinder')] : null,
+    kv('wickeltisch') === 'yes' ? ['baby', tl('Wickeltisch')] : kv('toilette') === 'yes' ? ['toilet', tl('Toilette')] : null,
+  ].filter(Boolean);
   const extra = [
     f.description && esc(f.description[0]),
     hasDog() && f.dog_rule && `<b>${esc(f.dog_rule[0])}</b>`,
@@ -1637,10 +1683,11 @@ async function detailView(id) {
   return `
     <div class="ph"><button type="button" class="round" data-back="1" aria-label="${tl('Zurück')}">${svg('back')}</button><span style="flex:1"></span>
       <button type="button" class="round" data-home="1" aria-label="${tl('Schließen')}">${svg('close')}</button></div>
+    ${cm ? `<figure class="heroimg"><img src="https://commons.wikimedia.org/wiki/Special:FilePath/${esc(cm[1])}?width=640" alt="" loading="lazy" onerror="this.parentNode.remove()"><figcaption><a href="https://commons.wikimedia.org/wiki/File:${esc(cm[1])}" target="_blank" rel="noopener">${tl('Foto: Urheber und Lizenz auf Wikimedia Commons')}</a></figcaption></figure>` : ''}
     <div class="hero">${badge(p)}<div style="min-width:0">
       <h2 style="margin:0;font:800 23px/1.15 var(--font-display);letter-spacing:-.02em;text-wrap:balance">${esc(p.name)}</h2>
       <div class="status-line"><span>${esc(CAT_LABEL[p.cat] || '')}${p.district ? ' · ' + esc(dLabel(p.district)) : ''}</span></div>
-      <div class="status-line">${openText(p)}${distLine(d)}${avg ? `<span class="stars-read">★ ${avg}</span>` : ''}</div>
+      <div class="status-line">${openText(p)}${distLine(d)}${rt ? `<button type="button" class="ratelink" data-scrollrev="1">${starsText(rt)}</button>` : ''}</div>
     </div></div>
     <div class="acts">
       <a class="act primary" href="https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lon}&travelmode=walking" target="_blank" rel="noopener">${svg('route')}${tl('Route')}</a>
@@ -1648,33 +1695,34 @@ async function detailView(id) {
       <button type="button" class="act" data-share="${id}">${svg('share')}${tl('Teilen')}</button>
     </div>
     ${f.tipp ? `<div class="tipbanner">${svg('star')}<div><b>${tl('Djuu-Tipp')}</b>${esc(f.tipp[0])}</div></div>` : ''}
-    <div class="wasthere"><div class="wttx"><b>${tl('Wart ihr schon hier?')}</b><span>${tl('Teilt, wie es war, oder ergänzt, was fehlt.')}</span></div>
-      <div class="wtacts"><button type="button" class="btn" data-rate="${id}">${svg('star')}${tl('Bewerten')}</button><button type="button" class="btn" data-addinfo="${id}">${svg('edit')}${tl('Ergänzen')}</button></div></div>
+    ${keyTiles.length ? `<div class="keytiles">${keyTiles.map(([ic, l, cls]) => `<div class="keytile${cls ? ' ' + cls : ''}">${svg(ic)}<span>${esc(l)}</span></div>`).join('')}</div>` : ''}
     ${p.cat === 'kurs' && !offersByPlace.has(id) ? `<p class="note">${tl('Für diesen Ort haben wir noch keine Kurszeiten. Schau auf die Webseite.')}</p>` : ''}
-    ${cm ? `<figure class="heroimg"><img src="https://commons.wikimedia.org/wiki/Special:FilePath/${esc(cm[1])}?width=640" alt="" loading="lazy" onerror="this.parentNode.remove()"><figcaption><a href="https://commons.wikimedia.org/wiki/File:${esc(cm[1])}" target="_blank" rel="noopener">${tl('Foto: Urheber und Lizenz auf Wikimedia Commons')}</a></figcaption></figure>` : ''}
-    ${stars ? `<div class="sec"><h4>${tl('Bewertung')}</h4><p class="text"><b class="stars-read">★ ${String(stars).replace('.', ',')}</b> ${tl('von 5')}${f.review_text ? `</p><p class="text">„${esc(f.review_text[0].slice(0, 280))}“` : ''}</p><p class="note">${tl('Von Nutzern über Mangrove, einer offenen Bewertungsplattform.')}</p></div>` : ''}
-    ${photos ? `<div class="photos" style="margin-top:12px">${photos}</div>` : ''}
-    <div class="sec"><h4>${tl('Auf einen Blick')}</h4>
-      ${known.length || dog || p.gear || ages.length || p.tags.size ? `<div class="facts">${dog}${known.map(factChip).join('')}
-        ${[...p.tags].filter(t => t !== p.cat && TAG_LABEL[t] && !(t === 'wickeln' && hasWickel)).map(t => `<span class="fact neutral">${esc(TAG_LABEL[t])}</span>`).join('')}
+    ${extra.length ? `<div class="sec"><h4>${tl('Über den Ort')}</h4>${extra.map(x => `<p class="text">${x}</p>`).join('')}</div>` : ''}
+    <div class="sec"><h4>${tl('Ausstattung')}</h4>
+      ${known.length || dog || p.gear || ages.length || p.tags.size ? `<div class="facts">${dog}${known.filter(([a]) => !KEY_FACTS.has(a.id)).map(factChip).join('')}
+        ${[...p.tags].filter(t => t !== p.cat && TAG_LABEL[t] && !(t === 'wickeln' && hasWickel) && t !== 'drinnen' && t !== 'draussen').map(t => `<span class="fact neutral">${esc(TAG_LABEL[t])}</span>`).join('')}
         ${p.gear ? GEAR.filter(g => p.gear.has(g.id)).map(g => `<span class="fact neutral">${esc(g.label)}</span>`).join('') : ''}
         ${ages.map(a => `<span class="fact neutral">${esc(AGES.find(x => x.id === a)?.label || a)}</span>`).join('')}</div>`
       : `<p class="muted text">${tl('Zu diesem Ort wissen wir noch wenig.')}</p>`}
     </div>
     ${placeOffersHtml(id)}
-    ${extra.length ? `<div class="sec">${extra.map(x => `<p class="text">${x}</p>`).join('')}</div>` : ''}
+    <div class="sec"><h4>${tl('Fotos')}</h4>${photos ? `<div class="photos">${photos}</div>` : `<p class="muted text">${tl('Noch keine Fotos von Familien.')}</p>`}
+      <button type="button" class="linkbtn plus" data-addinfo="${id}">${svg('camera')}${tl('Foto hinzufügen')}</button></div>
+    <div class="sec" id="reviews"><h4>${tl('Bewertungen und Kommentare')}</h4>
+      ${rt && rt.n ? `<p class="revsum"><b class="stars-read">★ ${nf1.format(rt.avg)}</b> <span>${rt.n === 1 ? tl('1 Bewertung von Familien') : tl('{n} Bewertungen von Familien', { n: nf.format(rt.n) })}</span></p>` : `<p class="muted text">${tl('Noch keine Bewertung von Familien.')}</p>`}
+      <div class="wasthere"><div class="wttx"><b>${tl('Wart ihr schon hier?')}</b><span>${tl('Teilt, wie es war, oder ergänzt, was fehlt.')}</span></div>
+      <div class="wtacts"><button type="button" class="btn" data-rate="${id}">${svg('star')}${tl('Bewerten')}</button><button type="button" class="btn" data-addinfo="${id}">${svg('edit')}${tl('Ergänzen')}</button></div></div>
+      ${(await Promise.all(reviews.sort((a, b) => b.at - a.at).map(async r => `<div class="review">${r.stars ? `<b class="stars-read">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</b> ` : ''}<span class="muted">${esc(fmtMonth(r.at))}</span>
+        ${r.text ? `<div>${esc(r.text)}</div>` : ''}${r.photoIds?.length ? `<div class="photos">${await photoTags(r.photoIds)}</div>` : ''}
+        <button type="button" class="linkbtn" data-report="${r.id}">${tl('Melden')}</button></div>`))).join('')}
+      ${stars ? `<div class="mangrove"><p class="text"><b class="stars-read">★ ${String(stars).replace('.', ',')}</b> ${tl('von 5')}${f.review_text ? ` · „${esc(f.review_text[0].slice(0, 280))}“` : ''}</p><p class="note">${tl('Von Nutzern über Mangrove, einer offenen Bewertungsplattform.')}</p></div>` : ''}
+    </div>
     <div class="sec"><h4>${tl('Kontakt')}</h4>${addr ? `<p class="text"><a class="contact" href="https://www.google.com/maps/search/?api=1&query=${p.lat},${p.lon}" target="_blank" rel="noopener">${svg('pin')}${esc(addr)}</a></p>` : ''}
       ${phone && tel.length >= 5 ? `<p class="text"><a class="contact" href="tel:${esc(tel)}">${svg('phone')}${esc(phone)}</a></p>` : phone ? `<p class="text">${tl('Telefon:')} ${esc(phone)}</p>` : ''}
       ${web ? `<p class="text"><a class="contact" href="${esc(web)}" target="_blank" rel="noopener">${svg('globe')}${tl('Webseite öffnen')}</a></p>` : ''}
       <button type="button" class="btn" data-onlyplace="${p.id}">${svg('pin')}${tl('Auf der Karte zeigen')}</button></div>
     ${p.hoursRaw ? `<details class="fold"><summary>${tl('Öffnungszeiten')}</summary>${!p.oh ? `<p>${esc(ohReadable(p.hoursRaw)).replace(/\n/g, '<br>')}</p><p class="note">${tl('So steht es in den Kartendaten.')}</p>` : p.oh.always ? `<p>${tl('Rund um die Uhr')}</p>` :
       '<table class="hours">' + p.oh.week.map((r, i) => `<tr class="${i === today ? 'today' : ''}"><td>${DAY_DE[i]}</td><td>${r.length ? r.map(([a, b]) => fmtMin(a) + '–' + fmtMin(b)).join(', ') : tl('geschlossen')}</td></tr>`).join('') + '</table>' + (p.hoursUser ? `<p class="note">${tl('Von Eltern eingetragen und geprüft.')}</p>` : '') + (p.oh.ph ? `<p class="note">${tl('An Feiertagen:')} ${p.oh.ph.length ? p.oh.ph.map(([a, b]) => fmtMin(a) + '–' + fmtMin(b)).join(', ') : tl('geschlossen')}</p>` : `<p class="note">${tl('An Feiertagen wie sonntags, soweit nichts anderes bekannt ist.')}</p>`)}</details>` : ''}
-    <details class="fold"${reviews.length ? ' open' : ''}><summary>${tl('Bewertungen')}${reviews.length ? ` (${reviews.length})` : ''}</summary>
-      <div style="margin-top:8px">${reviews.length ? '' : `<p class="muted text">${tl('Noch keine Bewertung.')}</p>`}
-      ${(await Promise.all(reviews.sort((a, b) => b.at - a.at).map(async r => `<div class="review">${r.stars ? `<b class="stars-read">${'★'.repeat(r.stars)}${'☆'.repeat(5 - r.stars)}</b> ` : ''}<span class="muted">${esc(fmtMonth(r.at))}</span>
-        ${r.text ? `<div>${esc(r.text)}</div>` : ''}${r.photoIds?.length ? `<div class="photos">${await photoTags(r.photoIds)}</div>` : ''}
-        <button type="button" class="linkbtn" data-report="${r.id}">${tl('Melden')}</button></div>`))).join('')}
-      </div></details>
     <details class="fold"><summary>${tl('Woher stammen die Infos?')}</summary><div style="margin-top:8px">
       ${known.map(([a, r]) => `<div class="srcrow"><b>${esc(a.label)}</b><span>${r.v === 'yes' ? tl('Ja') : r.v === 'no' ? tl('Nein') : tl('Eingeschränkt')}</span>
         <span class="s">${r.method === 'user' ? (r.confirmations[0].remote ? tl('Von Eltern eingetragen und geprüft ({n}×, zuletzt {date})', { n: r.confirmations.length, date: fmtDate(r.confirmations[0].at) }) : tl('Von Nutzern bestätigt ({n}×, zuletzt {date}, auf diesem Gerät)', { n: r.confirmations.length, date: fmtDate(r.confirmations[0].at) })) : r.method === 'website' ? `${tl('Webseite des Ortes, automatisch gelesen (')}${Math.round((r.conf || .6) * 100)} % sicher)` : r.method === 'computed' ? tl('Aus Kartendaten berechnet') : esc(r.src || '')}</span>
@@ -1776,41 +1824,58 @@ async function sendPlaceReport() {
 // a chip shows when it is on, when it finds at least RARE_BELOW places in the selection, or when it is a core family fact
 // (or a live value: 8 pharmacies on duty) that finds any place; the rest is left out
 const RARE_BELOW = 10;
-const CORE_FILTERS = new Set(['jetzt', 'sonntag', 'wickeltisch', 'hochstuhl', 'spielecke', 'kindermenue', 'kinderwagen', 'toilette', 'kleinkind', 'eingezaeunt', 'hund', 'notdienst', 'aufzug_ok', 'aufzug_kaputt']);
+const CORE_FILTERS = new Set(['jetzt', 'heute', 'frueh', 'abends', 'sonntag', 'wickeltisch', 'hochstuhl', 'spielecke', 'kindermenue', 'kinderwagen', 'toilette', 'kleinkind', 'eingezaeunt', 'hund', 'notdienst', 'aufzug_ok', 'aufzug_kaputt']);
 // without a category: only facts that mean the same everywhere (no Kita, playground or age chips)
 const UNIVERSAL_FILTERS = new Set(['wickeltisch', 'kinderwagen', 'toilette', 'hund']);
 // pool facts (Kinderbecken, Wasserrutsche, Babyschwimmen) only make sense once "Wasser & Schwimmen" or bathing places are chosen
 const poolChosen = () => state.tags.has('e_wasser') || state.tags.has('baden') || state.cats.has('baden');
 function filtersView() {
-  return `${head(tl('Filter'), state.groups.size ? tl('für ') + [...state.groups].map(g => GROUP[g].label).join(', ') : tl('für alle Orte'))}
+  return `${head(tl('Filter'))}
     ${filtersBody()}
     <div class="sticky-bar"><button type="button" class="btn" data-reset="1">${tl('Zurücksetzen')}</button><button type="button" class="btn big primary" data-home="peek">${nf.format(shownTotal())} ${tl('Orte zeigen')}</button></div>`;
 }
 const shownTotal = () => last.match.length + (state.showUnknown ? last.unknown.length : 0);
+// a closed group of filters (places and Termine): its name, how many are chosen, open while you choose
+const FOPEN = new Set();
+const filterFold = (key, title, chosen, inner) => `<details class="fold ffold" data-ffold="${key}"${FOPEN.has(key) ? ' open' : ''}><summary>${title}${chosen ? ` <span class="pill">${tl('{n} gewählt', { n: chosen })}</span>` : ''}</summary><div class="ffbody">${inner}</div></details>`;
+document.addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details[data-ffold]')) d.open ? FOPEN.add(d.dataset.ffold) : FOPEN.delete(d.dataset.ffold); }, true);
 // the filter chips themselves: on the Filter page and folded into Suchen
 function filtersBody() {
   const gs = [...state.groups];
   const fits = a => !gs.length ? UNIVERSAL_FILTERS.has(a.id) : (!a.groups || gs.some(g => a.groups.includes(g))) && !(a.nochipIn && gs.every(g => a.nochipIn.includes(g)));
-  const sel = places.filter(p => inSelection(p, true)), counts = new Map();
+  const sel = places.filter(p => inSelection(p)), counts = new Map();
   const count = id => { if (!counts.has(id)) { let n = 0; for (const p of sel) if (filterVal(p, id) === true) n++; counts.set(id, n); } return counts.get(id); };
   const chipFor = x => `<button type="button" class="chip${state.filters.has(x.id) ? ' on' : ''}" data-filter="${x.id}">${esc(x.label)} <span class="n">${nf.format(count(x.id))}</span></button>`;
-  const block = (title, all, sorted = false) => {
+  // v1.06: the longer groups are closed folds (they say how many are chosen); a fold stays open while you choose (FOPEN)
+  const block = (title, all, sorted = false, foldKey = '') => {
     const main = all.filter(x => state.filters.has(x.id) || count(x.id) >= RARE_BELOW || (CORE_FILTERS.has(x.id) && count(x.id) > 0));
     if (sorted) main.sort((a, b) => (hasDog() ? (b.id === 'hund') - (a.id === 'hund') : 0) || CORE_FILTERS.has(b.id) - CORE_FILTERS.has(a.id) || count(b.id) - count(a.id));
-    return main.length ? `<div class="sec"><h4>${title}</h4><div class="fgrid">${main.map(chipFor).join('')}</div></div>` : '';
+    if (!main.length) return '';
+    const chips = `<div class="fgrid">${main.map(chipFor).join('')}</div>`;
+    return foldKey ? filterFold(foldKey, title, main.filter(x => state.filters.has(x.id)).length, chips) : `<div class="sec"><h4>${title}</h4>${chips}</div>`;
   };
   // stations and lifts have no opening hours of their own, Kitas and advice centres hardly publish any
-  const timeBlock = gs.length && gs.every(g => g === 'mobil' || g === 'familie') && !TIME_FILTERS.some(f => state.filters.has(f.id)) ? '' : block(tl('Öffnungszeiten'), TIME_FILTERS);
+  // v1.03 "Das Wichtigste" first: drinnen/draußen, open now, free, for small children (then not again further down)
+  const keyIds = new Set(['jetzt', 'kostenlos', 'kleinkind']);
+  const keyItems = [...TIME_FILTERS, ...ATTRS].filter(x => keyIds.has(x.id) && (state.filters.has(x.id) || count(x.id) > 0));
+  const keyBlock = keyItems.length ? `<div class="sec"><h4>${tl('Das Wichtigste')}</h4><div class="fgrid">${keyItems.map(chipFor).join('')}</div></div>` : '';
+  // drinnen or draußen: one switch with three positions
+  const ioBlock = ioAllowed() ? `<div class="sec"><h4>${tl('Drinnen oder draußen')}</h4><div class="segs" role="group" aria-label="${tl('Drinnen oder draußen')}">${[['none', tl('Egal')], ['drinnen', tl('Drinnen')], ['draussen', tl('Draußen')]].map(([id, l]) => { const on = (state.io || 'none') === id; return `<button type="button" class="${on ? 'on' : ''}" data-io="${id}" aria-pressed="${on}">${l}</button>`; }).join('')}</div></div>` : '';
+  // opening hours: one choice (Egal or one of them); "Jetzt offen" above is the same choice
+  const timeIds = TIME_FILTERS.filter(x => !keyIds.has(x.id)), timeOn = timeIds.find(x => state.filters.has(x.id));
+  const timeChip = (id, l, n) => { const on = id ? state.filters.has(id) : !TIME_FILTERS.some(x => state.filters.has(x.id)); return `<button type="button" class="chip${on ? ' on' : ''}" data-ftime="${id}" aria-pressed="${on}">${on ? svg('check') : ''}${esc(l)}${n != null ? ` <span class="n">${nf.format(n)}</span>` : ''}</button>`; };
+  const timeBlock = gs.length && gs.every(g => g === 'mobil' || g === 'familie') && !TIME_FILTERS.some(f => state.filters.has(f.id)) ? ''
+    : filterFold('zeit', tl('Öffnungszeiten'), timeOn ? 1 : 0, `<div class="fgrid">${timeChip('', tl('Egal'))}${timeIds.filter(x => state.filters.has(x.id) || count(x.id) > 0).map(x => timeChip(x.id, x.label, count(x.id))).join('')}</div>`);
   if (!hasDog()) for (const a of ATTRS) if (dogFact(a)) state.filters.delete(a.id);
   // hidden: facts without data yet (hide), duplicates or dead ones (nofilter), facts shown only on place pages (nochip),
   // pool facts outside "Wasser & Schwimmen"; an active filter always keeps its chip, so it can be switched off
-  const attrBlock = block(tl('Ausstattung'), ATTRS.filter(a => state.filters.has(a.id) || (fits(a) && !a.hide && !a.nofilter && !a.nochip && (!a.pool || poolChosen()) && (!a.kitaOnly || state.tags.has('kita') || state.cats.has('kita')) && (!dogFact(a) || hasDog()))), true);
+  const attrBlock = block(tl('Ausstattung'), ATTRS.filter(a => !keyIds.has(a.id)).filter(a => state.filters.has(a.id) || (fits(a) && !a.hide && !a.nofilter && !a.nochip && (!a.pool || poolChosen()) && (!a.kitaOnly || state.tags.has('kita') || state.cats.has('kita')) && (!dogFact(a) || hasDog()))), true, 'ausst');
   // ages of places are mostly unknown (most "0–3" hits were Kitas): Krippe/Elementar and "Für Kleinkinder" say it better.
   // Age chips appear only when a question set one (Suchen), so it can be switched off.
   const ageBlock = block(tl('Alter'), AGE_FILTERS.filter(a => state.filters.has(a.id)));
-  const gearBlock = state.groups.has('spielen') || GEAR.some(g => state.filters.has(g.id)) ? block(tl('Spielgeräte'), GEAR.filter(g => !g.hide || state.filters.has(g.id)), true) : '';
-  return `<p class="muted text">${tl('Die Zahl zeigt, bei wie vielen Orten wir es sicher wissen. Es können mehr sein.')}</p>
-    ${ioAllowed() ? `<div class="sec"><h4>${tl('Drinnen oder draußen')}</h4><div class="fgrid">${[['drinnen', 'house', tl('Drinnen')], ['draussen', 'tree', tl('Draußen')]].map(([id, ic, l]) => `<button type="button" class="chip${state.io === id ? ' on' : ''}" data-io="${id}">${svg(ic)}${l}</button>`).join('')}</div></div>` : ''}
+  const gearBlock = state.groups.has('spielen') || GEAR.some(g => state.filters.has(g.id)) ? block(tl('Spielgeräte'), GEAR.filter(g => !g.hide || state.filters.has(g.id)), true, 'geraete') : '';
+  return `<p class="note">${tl('Die Zahl zeigt, bei wie vielen Orten wir es sicher wissen. Es können mehr sein.')}</p>
+    ${keyBlock}${ioBlock}
     ${timeBlock}${attrBlock}${ageBlock}${gearBlock}
     <label class="switch" for="unkSwitch">${tl('Orte ohne Angabe blass zeigen')} <input type="checkbox" id="unkSwitch" ${state.showUnknown ? 'checked' : ''}></label>`;
 }
@@ -2622,7 +2687,8 @@ function evSeriesView(key) {
   const o = list[0]?.[1];
   if (!o) return `${head(tl('Termine'))}<div class="empty"><b>${tl('Diesen Termin finden wir nicht mehr.')}</b>${tl('Vielleicht ist er vorbei oder wurde abgesagt.')}</div>`;
   const venues = new Set(list.map(([, x]) => x.venue)).size;
-  return `${head(esc(titleOf(o)), esc([o.provider, venues > 1 ? tl('an {v} Orten', { v: venues }) : o.venue].filter(Boolean).join(' · ')))}
+  const who = [o.provider, venues > 1 ? tl('an {v} Orten', { v: venues }) : o.venue].filter(Boolean).join(' · ');
+  return `${head(esc(titleOf(o)))}${who ? `<p class="text">${esc(who)}</p>` : ''}
     <div class="acts"><button type="button" class="act" data-evmenu="${esc(o.id)}">${svg('more')}${tl('Mehr Möglichkeiten')}</button></div>
     ${o.kind === 'termin' ? (() => { let out = '', cur = null; for (const [d, x] of list.slice(0, 120)) { const k = ymd(d); if (k !== cur) { out += `${cur ? '</ol>' : ''}<h4 class="dayhead">${esc(dayHead(d))}</h4><ol class="list">`; cur = k; } out += evRowHtml(x, d, null, { from: X.c }); } return cur ? out + '</ol>' : ''; })()
       : `<ol class="list evcards">${list.slice(0, 120).map(([d, x]) => evCardHtml(x, d)).join('')}</ol>`}`;
@@ -2705,13 +2771,16 @@ function evTopicCounts() {
 function evFiltersView() {
   const base = evBase().filter(([, o]) => !o.own);
   const count = (sec, fn) => base.filter(([, o]) => evPass(o, sec.id) && fn(o)).length;
-  const section = (sec, extra = '') => {
+  // v1.06: like the places' filters: "Wann" and "Alter" open, the other groups as closed folds that say how many are chosen
+  const section = (sec, extra = '', fold = false) => {
     if (!sectionOn(sec)) return '';
     const chip = it => { const on = EV.f.has(it[0]), n = count(sec, it[2]); return `<button type="button" class="${chipCls(on, n)}" data-evf="${it[0]}" aria-pressed="${on}"${!on && n === 0 ? ' disabled' : ''}>${chipInner(on, itemLabel(it[1]), n)}</button>`; };
     const items = sec.items.filter(itemOn), wide = items.filter(it => it[0] === 'fit'), row = items.filter(it => it[0] !== 'fit');
     // time and age: one row of equal boxes as in the design; "Passt zu Mia" gets its own line
-    return `<div class="sec"><h4>${sec.title}</h4>${wide.length ? `<div class="fgrid" style="margin-bottom:8px">${wide.map(chip).join('')}</div>` : ''}
-      <div class="fgrid${sec.two ? ' two' : ''}"${sec.two ? ` style="grid-template-columns:repeat(${row.length},1fr)"` : ''}>${row.map(chip).join('')}</div>${extra}${sec.note ? `<p class="note">${sec.note}</p>` : ''}</div>`;
+    const inner = `${wide.length ? `<div class="fgrid" style="margin-bottom:8px">${wide.map(chip).join('')}</div>` : ''}
+      <div class="fgrid${sec.two ? ' two' : ''}"${sec.two ? ` style="grid-template-columns:repeat(${row.length},1fr)"` : ''}>${row.map(chip).join('')}</div>${extra}${sec.note ? `<p class="note">${sec.note}</p>` : ''}`;
+    if (fold) return filterFold('ev' + sec.id, sec.title, items.filter(it => EV.f.has(it[0])).length + (sec.id === 'price' && EV.reg ? 1 : 0), inner);
+    return `<div class="sec"><h4>${sec.title}</h4>${inner}</div>`;
   };
   const when = cardPage()
     ? `<div class="sec"><h4>${tl('Wochentag')}</h4><div class="fgrid days">${WD.map((l, i) => `<button type="button" class="chip round${EV.days.has(i) ? ' on' : ''}" data-evday="${i}" aria-pressed="${EV.days.has(i)}" aria-label="${WD_LONG[i]}">${EV.days.has(i) ? svg('check') : ''}${l}</button>`).join('')}</div><p class="note">${tl('Wochentage und Uhrzeit merkt sich Djuu für das nächste Mal.')}</p></div>`
@@ -2721,19 +2790,18 @@ function evFiltersView() {
   const { page, live } = evTopicCounts(), all = Object.keys(page);
   const top = all.sort((a, b) => page[b] - page[a]).slice(0, 4);
   for (const t of EV.topics) if (page[t] && !top.includes(t)) top.push(t);
-  const topic = all.length ? `<div class="sec"><div class="sechead"><h4>${tl('Thema')}</h4><span>${EV.topics.size ? `${EV.topics.size} ${tl('gewählt')}` : tl('Mehrere möglich')}</span></div>
-      <div class="fgrid">${top.map(t => topicChip(t, live[t] || 0)).join('')}</div>
-      ${all.length > top.length ? `<button type="button" class="morelink" data-open="evtopics">${tl('Alle')} ${all.length} ${tl('Themen')} ${svg('back')}</button>` : ''}</div>` : '';
+  const topic = all.length ? filterFold('evtopic', tl('Thema'), EV.topics.size, `<div class="fgrid">${top.map(t => topicChip(t, live[t] || 0)).join('')}</div>
+      ${all.length > top.length ? `<button type="button" class="morelink" data-open="evtopics">${tl('Alle')} ${all.length} ${tl('Themen')} ${svg('back')}</button>` : ''}`) : '';
   return `<div class="ph sheethead"><h2>${tl('Filter')}</h2><button type="button" class="round" data-back="1" aria-label="${tl('Schließen')}">${svg('close')}</button></div>
     ${forYou() ? `<p class="note">${tl('„Für euch“ gilt dazu: Alter, Gebiet und Ausgeblendetes aus den Termine-Einstellungen.')}</p>` : ''}
-    ${when}${section(EV_SECTIONS[0])}${section(EV_SECTIONS[1])}${section(EV_SECTIONS[2])}${topic}${section(EV_SECTIONS[3], regHtml())}${evPlaceHtml()}
+    ${when}${section(EV_SECTIONS[2])}${section(EV_SECTIONS[0], '', true)}${section(EV_SECTIONS[1], '', true)}${topic}${section(EV_SECTIONS[3], regHtml(), true)}${filterFold('evort', tl('Ort'), EV.place?.mode && EV.place.mode !== 'all' ? 1 : 0, evPlaceHtml(false))}
     ${evSheetFoot()}`;
 }
 const topicChip = (t, n) => { const on = EV.topics.has(t); return `<button type="button" class="${chipCls(on, n)}" data-evtopic="${t}" aria-pressed="${on}"${!on && n === 0 ? ' disabled' : ''}>${chipInner(on, TOPIC_LABEL[t], n)}</button>`; };
 function evTopicsView() {
   const { page, live } = evTopicCounts();
   const fams = TOPIC_FAMILIES.map(([name, icon, color, ts]) => [name, icon, color, ts.filter(t => page[t])]).filter(f => f[3].length);
-  return `<div class="ph"><button type="button" class="round" data-back="1" aria-label="${tl('Zurück')}">${svg('back')}</button><h2>${tl('Thema')}<span class="sub">${tl('Mehrere möglich')}</span></h2></div>
+  return `<div class="ph"><button type="button" class="round" data-back="1" aria-label="${tl('Zurück')}">${svg('back')}</button><h2>${tl('Thema')}</h2></div>
     ${fams.map(([name, icon, color, ts]) => { const k = ts.filter(t => EV.topics.has(t)).length; return `<div class="sec topicfam"><div class="sechead"><h4><span class="ticon big" style="--c:${color}">${svg(icon)}</span>${esc(name)}</h4>${k ? `<span>${k} ${tl('gewählt')}</span>` : ''}</div>
       <div class="fgrid">${ts.map(t => topicChip(t, live[t] || 0)).join('')}</div></div>`; }).join('')}
     ${evSheetFoot()}`;
@@ -2793,7 +2861,7 @@ function homeFieldHtml(id) {
     <datalist id="homeList">${GEO.plz.map(p => `<option value="${p[0]} (${esc(p[3])})"></option>`).join('')}${GEO.stadtteile.map(s => `<option value="${esc(s[0])}"></option>`).join('')}</datalist>
     <p class="note">${guest ? tl('PLZ oder Stadtteil reicht. Bleibt nur auf diesem Gerät.') : tl('PLZ oder Stadtteil reicht. Wird als „Zuhause“ unter Wir › Meine Orte gespeichert.')}</p></div>`;
 }
-function setHome(value) {
+function setHome(value, quiet = false) {
   if (!String(value || '').trim()) return;
   const h = parseHome(value);
   if (!h) return toast(tl('Nicht gefunden. Bitte eine Hamburger PLZ oder einen Stadtteil eingeben.'));
@@ -2807,7 +2875,7 @@ function setHome(value) {
   } else store.ev.home = { label: h.label, plz, lat: g[1], lon: g[2] }; // guests: only on this phone
   if (EV.placeTab === 'umkreis' || EV.place.mode === 'radius') { setKm(EV.place.km); store.ev.placeSet = true; }
   saveEv(); EVB.clear();
-  toast(`${tl('Zuhause:')} ${h.label}`);
+  if (!quiet) toast(`${tl('Zuhause:')} ${h.label}`);
   renderPanel();
 }
 
@@ -2867,7 +2935,7 @@ function districtListHtml() {
 }
 const districtApplyText = () => `${tl('Übernehmen (')}${EV.pending.size} ${tl('gewählt)')}`;
 function evDistrictsView() {
-  return `<div class="ph"><button type="button" class="round" data-back="1" aria-label="${tl('Zurück')}">${svg('back')}</button><h2>${tl('Stadtteil')}<span class="sub">${tl('Mehrere möglich')}</span></h2></div>
+  return `<div class="ph"><button type="button" class="round" data-back="1" aria-label="${tl('Zurück')}">${svg('back')}</button><h2>${tl('Stadtteil')}</h2></div>
     <label class="evsearch dsearch">${svg('search')}<input id="dq" type="search" placeholder="${tl('Stadtteil suchen')}" value="${esc(EV.dq)}" autocomplete="off" aria-label="${tl('Stadtteil suchen')}"></label>
     <div id="dlist">${districtListHtml()}</div>
     <div class="sticky-bar"><button type="button" class="btn" data-evdreset="1">${tl('Zurücksetzen')}</button><button type="button" class="btn big primary" data-evdapply="1">${districtApplyText()}</button></div>`;
@@ -3210,11 +3278,11 @@ function ferienView(v = {}) {
     return null;
   }).filter(Boolean).sort((x, y) => x[0] - y[0]);
   const sections = SEASON_IDEAS(b.from.getMonth()).map(([title, ...pairs]) => [title, ideaPlaces(pairs, kids)]).filter(([, l]) => l.length);
-  if (kita) return `${head(esc(kita.names.length ? `${kita.name} (${kita.names.join(', ')})` : kita.name), esc(range))}
+  if (kita) return `${head(esc(kita.names.length ? `${kita.name} (${kita.names.join(', ')})` : kita.name))}<p class="text"><b>${esc(range)}</b></p>
     <div class="sec"><h4>${tl('Termine in dieser Zeit')}</h4>${offers.length ? `<ol class="list">${offers.slice(0, 6).map(([d, o]) => offerItem(o, d)).join('')}</ol>` : `<p class="muted text">${tl('Noch keine passenden Termine in dieser Zeit.')}</p>`}</div>
     ${sections.map(([title, list]) => `<div class="sec"><h4>${esc(title)}</h4><ol class="list">${list.map(([d, p]) => itemHtml(p, d)).join('')}</ol></div>`).join('')}
     <p class="note">${tl('Sortiert nach Djuu-Tipps und Entfernung')}${kids.length ? tl(', passend zum Alter, soweit bekannt') : ''}.</p>`;
-  return `${head(esc(b.name), `${esc(range)} · ${esc(state)}`)}
+  return `${head(esc(b.name))}<p class="text"><b>${esc(range)}</b> · ${esc(state)}</p>
     ${school.length ? `<p class="text">${tl('Schulfrei für')} ${esc(school.map(k => k.name).join(', '))}.${small.length ? ` ${esc(small.length === 1 ? tl('{names} ist noch nicht in der Schule: Prüft die Schließzeiten eurer Kita.', { names: small[0].name }) : tl('{names} sind noch nicht in der Schule: Prüft die Schließzeiten eurer Kita.', { names: small.map(k => k.name).join(', ') }))}` : ''}</p>` : small.length ? `<p class="text">${tl('Noch kein Schulkind dabei, aber Ausflugsziele werden voller und viele Kurse pausieren. Prüft die Schließzeiten eurer Kita.')}</p>` : ''}
     <div class="sec"><h4>${tl('Termine in dieser Zeit')}</h4>${offers.length ? `<ol class="list">${offers.slice(0, 6).map(([d, o]) => offerItem(o, d)).join('')}</ol>${offers.length > 6 ? `<p class="note">${tl('und {n} weitere', { n: nf.format(offers.length - 6) })}</p>` : ''}` : `<p class="muted text">${tl('Noch keine Termine bekannt. Viele Anbieter veröffentlichen ihr Ferienprogramm erst kurz vorher.')}</p>`}</div>
     ${sections.map(([title, list]) => `<div class="sec"><h4>${esc(title)}</h4><ol class="list">${list.map(([d, p]) => itemHtml(p, d)).join('')}</ol></div>`).join('')}
@@ -3490,13 +3558,14 @@ document.addEventListener('click', async e => {
   else if (ds.groupAll) { state.evIds = null; state.groups.clear(); state.cats.clear(); state.tags.clear(); state.preset = null; state.level = 0; refresh(); home('peek'); }
   else if (ds.group) { state.evIds = null; const same = state.groups.size === 1 && state.groups.has(ds.group); if (!same) { state.groups = new Set([ds.group]); state.cats.clear(); state.tags.clear(); state.preset = null; if (!IO_GROUPS.includes(ds.group)) state.io = null; state.listLimit = 40; } state.mode = GROUP[ds.group].mode; state.level = TAGS[ds.group] ? 2 : 1; refresh(); if (view().type !== 'list') home('peek'); }
   else if (ds.tag) { toggle(state.tags, ds.tag); state.preset = null; state.listLimit = 40; refresh(); if (view().type !== 'list') home('peek'); }
-  else if (ds.io) { state.io = state.io === ds.io ? null : ds.io; state.preset = null; refresh(); }
+  else if (ds.io) { state.io = ds.io === 'none' || state.io === ds.io ? null : ds.io; state.preset = null; refresh(); }
+  else if (ds.ftime !== undefined) { for (const f of TIME_FILTERS) state.filters.delete(f.id); if (ds.ftime) state.filters.add(ds.ftime); state.preset = null; refresh(); }
   else if (ds.detail) go({ type: 'detail', id: ds.detail }, 'full');
   else if (ds.sdistrict) { state.sq = ''; setArea({ type: 'district', names: [ds.sdistrict] }); home('peek'); }
   else if (ds.gtag) { state.evIds = null; const [gid, tg] = ds.gtag.split('|'); state.groups = new Set([gid]); state.tags = new Set([tg]); state.cats.clear(); state.mode = GROUP[gid].mode; state.level = 2; state.q = ''; state.sq = ''; refresh(); home('peek'); }
   else if (ds.groupOnly) { state.evIds = null; state.groups = new Set([ds.groupOnly]); state.tags.clear(); state.cats.clear(); state.mode = GROUP[ds.groupOnly].mode; state.level = 2; state.q = ''; state.sq = ''; refresh(); home('peek'); }
   else if (ds.filterOnly) { state.filters.add(ds.filterOnly); state.q = ''; state.sq = ''; refresh(); home('peek'); }
-  else if (ds.filter) { toggle(state.filters, ds.filter); state.preset = null; refresh(); }
+  else if (ds.filter) { const on = state.filters.has(ds.filter); if (!on && TIME_FILTERS.some(f => f.id === ds.filter)) for (const f of TIME_FILTERS) state.filters.delete(f.id); toggle(state.filters, ds.filter); if (on) state.filters.delete(ds.filter); state.preset = null; refresh(); }
   else if (ds.preset) applyPreset(ds.preset);
   else if (ds.open === 'filters') go({ type: 'filters' });
   else if (ds.open === 'area') go({ type: 'area' });
@@ -3526,7 +3595,7 @@ document.addEventListener('click', async e => {
   else if (ds.draw) { state.drawing = []; $('#app').classList.add('drawing'); map.doubleClickZoom.disable(); map.removeLayer(cluster); if (onlyMarker) map.removeLayer(onlyMarker); drawArea(); renderTop(); go({ type: 'draw' }, 'card'); }
   else if (ds.drawundo) { state.drawing.pop(); drawArea(); renderPanel(); renderTop(); }
   else if (ds.drawcancel) { endDrawing(); if (view().type === 'draw') back(); }
-  else if (ds.drawdone) { const pts = state.drawing; if (!pts || pts.length < 3) return; endDrawing(); setArea({ type: 'poly', pts }); stack = [{ type: 'list' }]; renderPanel(); setSize(desktop() ? 'full' : 'half'); }
+  else if (ds.drawdone) { const pts = state.drawing; if (!pts || pts.length < 3) return; endDrawing(); setArea({ type: 'poly', pts }); stack = [{ type: 'list' }]; renderPanel(); setSize('peek'); }
   else if (ds.evpage) { EV.page = ds.evpage; EV.limit = 60; EV.today = false; renderPanel(); $('#panelBody').scrollTop = 0; }
   else if (ds.evmode) { EV.mode = ds.evmode; EV.limit = 60; if (ds.evmode === 'fuer' && !canPersonal()) { EV.placeTab = 'umkreis'; go({ type: 'evsettings' }); } else { renderPanel(); $('#panelBody').scrollTop = 0; } }
   else if (ds.evdefmode) { store.ev.mode = ds.evdefmode; EV.mode = ds.evdefmode; saveEv(); afterEvChange(); }
@@ -3583,7 +3652,7 @@ document.addEventListener('click', async e => {
     const g = cardPage() ? 'kurse' : 'events';
     state.evIds = { g, ids: new Set(evResults().map(([, o]) => o.id).filter(Boolean)) };
     state.groups = new Set([g]); state.tags.clear(); state.cats.clear(); state.preset = null; state.q = ''; state.evRange = cardPage() ? null : rangeOf(); state.onlyPlace = null;
-    stack = [{ type: 'list' }]; setTab('map'); refresh(); renderPanel(); setSize('half');
+    stack = [{ type: 'list' }]; setTab('map'); refresh(); renderPanel(); setSize('peek'); // the map with the events, the list one tap away
   }
   else if (ds.evplace) { Object.assign(EV.place, { mode: 'all', gps: null }); EV.place.districts.clear(); saveEv(); renderPanel(); }
   else if (ds.evdistrictx) { EV.place.districts.delete(ds.evdistrictx); if (!EV.place.districts.size) EV.place.mode = 'all'; saveEv(); renderPanel(); }
@@ -3619,7 +3688,8 @@ document.addEventListener('click', async e => {
   else if (ds.unk) { state.showUnknown = !state.showUnknown; refresh(); }
   else if (ds.reset) { state.filters.clear(); state.io = null; state.preset = null; state.showUnknown = false; refresh(); renderPanel(); }
   else if (ds.more) { state.listLimit += 40; renderPanel(); }
-  else if (ds.id) { const p = byId.get(ds.id); map.setView([p.lat, p.lon], Math.max(map.getZoom(), 16)); showPlace(p.id); }
+  // v1.05: a place in a list: the sheet steps back and the map shows where it is, with the small card (a tap on it opens the page)
+  else if (ds.id) { const p = byId.get(ds.id), fromList = view().type === 'list'; map.setView([p.lat, p.lon], Math.max(map.getZoom(), 16)); showPlace(p.id, true); if (fromList && view().type === 'card') { view().fromList = true; renderPanel(); } }
   else if (ds.back) back();
   else if (ds.home) home(ds.home === '1' ? (desktop() ? 'full' : 'peek') : ds.home);
   else if (ds.tab) {
@@ -3637,6 +3707,7 @@ document.addEventListener('click', async e => {
   else if (ds.dogans) { const [pid, v] = ds.dogans.split('|'); answerDog(pid, v); }
   else if (ds.addevent) startWizard({ type: 'event' });
   else if (ds.rate) go({ type: 'rate', id: ds.rate });
+  else if (ds.scrollrev) $('#reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   else if (ds.reportplace) go({ type: 'report', id: ds.reportplace });
   else if (ds.reason) { view().reason = ds.reason; $('#panelBody').querySelectorAll('[data-reason]').forEach(b => b.classList.toggle('on', b === t)); $('#repErr').hidden = true; }
   else if (ds.reportsend) sendPlaceReport();
@@ -3725,15 +3796,16 @@ document.addEventListener('input', e => {
 // drag the sheet by its grip (phone)
 (() => {
   let y0 = null;
-  const order = ['peek', 'half', 'full'];
+  // v1.05: the list of places goes folded <-> whole page; other pages keep the middle step
+  const orderOf = () => view().type === 'list' ? ['peek', 'full'] : ['peek', 'half', 'full'];
   const down = e => { const h = e.target.closest('#grip, [data-drag]'); if (!h || desktop()) return; y0 = e.clientY; h.setPointerCapture?.(e.pointerId); };
   const up = e => {
     if (y0 === null) return;
-    const dy = e.clientY - y0, size = $('#panel').dataset.size, i = order.indexOf(size);
+    const order = orderOf(), dy = e.clientY - y0, size = $('#panel').dataset.size, i = Math.max(0, order.indexOf(size));
     y0 = null;
     if (size === 'card') { if (view().type !== 'card') return; return dy > 8 ? home('peek') : go({ type: 'detail', id: view().id }, 'full'); }
-    if (Math.abs(dy) < 8) return setSize(size === 'peek' ? 'half' : 'peek'); // a tap: folded <-> open
-    setSize(order[Math.max(0, Math.min(2, i + (dy < 0 ? 1 : -1) * (Math.abs(dy) > 220 ? 2 : 1)))]);
+    if (Math.abs(dy) < 8) return setSize(size === 'peek' ? order[1] : 'peek'); // a tap: folded <-> open
+    setSize(order[Math.max(0, Math.min(order.length - 1, i + (dy < 0 ? 1 : -1) * (Math.abs(dy) > 220 ? 2 : 1)))]);
   };
   $('#panel').addEventListener('pointerdown', down);
   $('#panel').addEventListener('pointerup', up);
@@ -3774,7 +3846,7 @@ function startNear() {
 function locateIfAllowed(center = false) {
   navigator.permissions?.query({ name: 'geolocation' }).then(st => { if (st.state === 'granted') locate(center); }).catch(() => { /* no permissions API */ });
 }
-setInterval(() => { if ([...state.filters].some(f => f === 'jetzt' || ATTR[f]?.live)) refresh(); }, 60000); // opening hours and duty windows move on
+setInterval(() => { if ([...state.filters].some(f => ['jetzt', 'heute'].includes(f) || ATTR[f]?.live)) refresh(); }, 60000); // opening hours and duty windows move on
 new ResizeObserver(() => document.documentElement.style.setProperty('--top-h', $('#topbar').offsetHeight + 'px')).observe($('#topbar'));
 window.addEventListener('resize', () => setSize($('#panel').dataset.size));
 

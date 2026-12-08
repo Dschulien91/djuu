@@ -139,9 +139,9 @@ function oneListView() {
   if (!l) return `${head(tl('Liste'))}<div class="empty"><b>${tl('Diese Liste gibt es nicht mehr.')}</b></div>`;
   const p = listPerm(l);
   if (p === 'none') return `${head(esc(l.name))}<div class="empty"><b>${tl('Diese Liste ist für dich nicht freigegeben.')}</b>${tl('Der Admin eures Wir kann sie für dich freigeben.')}</div>`;
-  const sub = [LIST_KINDS().find(k => k[0] === l.kind)[1], p === 'view' ? tl('nur ansehen') : '', l.archived ? tl('archiviert') : ''].filter(Boolean).join(' · ');
+  const state = [p === 'view' ? tl('Nur ansehen') : '', l.archived ? tl('Archiviert') : ''].filter(Boolean).join(' · ');
   const body = l.kind === 'todo' ? todoHtml(l, p === 'view') : l.kind === 'pack' ? packHtml(l, p === 'view') : l.kind === 'wish' ? wishHtml(l, p === 'view') : (SH.list = l.id, shopHtml());
-  return `${head(esc(l.name), esc(sub))}${typeLine(l.kind)}${typeof reloginHint === 'function' ? reloginHint() : ''}<div class="${p === 'view' ? 'readonly' : ''}">${body}</div>${listFootHtml(l.id)}`;
+  return `${head(esc(l.name))}${typeLine(l.kind)}${state ? `<p class="typeline"><b>${esc(state)}</b></p>` : ''}${typeof reloginHint === 'function' ? reloginHint() : ''}<div class="${p === 'view' ? 'readonly' : ''}">${body}</div>${listFootHtml(l.id)}`;
 }
 // at the end of every list: its settings (name, following, archive) – for the main list only following
 const listFootHtml = id => `<p class="center listfoot"><button type="button" class="linkbtn" data-listedit="${esc(id || 'main')}">${svg('gear')}${id ? tl('Liste bearbeiten') : tl('Mitteilungen zu dieser Liste')}</button></p>`;

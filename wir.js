@@ -410,7 +410,7 @@ function personView(id) {
 }
 function kidView(k) {
   const i = store.profile.kids.indexOf(k), m = members().find(x => x.id === k.id);
-  if (k.remote) return `${head(esc(k.name || tl('Kind')), esc(kidAgeText(k)))}<div class="card who">${avatarHtml(m, 'lg')}<span class="navtx"><b>${tl('Kind')}</b><small>${tl('Kinderdaten bleiben in der Familie. Du siehst nur Name und Alter.')}</small></span></div>
+  if (k.remote) return `${head(esc(k.name || tl('Kind')), esc(kidAgeText(k)))}<div class="card who">${avatarHtml(m, 'lg')}<span class="navtx"><b>${tl('Kind')} · ${esc(kidAgeText(k))}</b><small>${tl('Kinderdaten bleiben in der Familie. Du siehst nur Name und Alter.')}</small></span></div>
     ${typeof sizesText === 'function' && sizesText(k) ? `<p class="text">${esc(sizesText(k))}</p>` : ''}${careKidHtml(k)}${kidContactsHtml(k)}${kidWishHtml(k)}`;
   return `${head(tl('{name} bearbeiten', { name: esc(k.name || tl('Kind')) }), `${tl('Kind')} · ${tl('nur ein Eintrag, kein Zugang')} · ${esc(kidAgeText(k))}`)}
     ${looksTop(k, 'kid', `<div class="field"><label for="kName">${tl('Vorname oder Spitzname')}</label><input id="kName" data-kid="${i}" data-k="name" maxlength="20" value="${esc(k.name || '')}"></div>`)}
@@ -608,11 +608,10 @@ function aboutView() {
 function listView_(kind) {
   if (kind === 'shop') SH.list = ''; // the main shopping list (more lists: lists.js)
   const p = perm(kind === 'shop' ? 'shop' : 'errands'), title = kind === 'shop' ? tl('Einkauf') : tl('Besorgungen');
-  const sub = signedIn() ? (p === 'view' ? tl('Gemeinsam · nur ansehen') : (ownWirName() ? tl('Gemeinsam mit ') + esc(ownWirName()) : tl('Gemeinsam'))) : tl('Bisher nur auf diesem Gerät');
   if (p === 'none') return `${head(title)}<div class="empty"><b>${tl('Diese Liste ist für dich nicht freigegeben.')}</b>${tl('Der Admin eures Wir kann sie für dich freigeben.')}</div>`;
   const wishNote = kind === 'errands' && typeof wishCan === 'function' && wishCan()
     ? `<p class="note">${tl('Geschenkwünsche gehören in eine Wunschliste.')} <button type="button" class="linkbtn strong" data-wishnew="|xmas">${tl('Wunschliste anlegen')}</button></p>` : '';
-  return `${head(title, sub)}${typeof typeLine === 'function' ? typeLine(kind) : ''}${reloginHint()}<div class="${p === 'view' ? 'readonly' : ''}">${kind === 'shop' ? shopHtml() : errandHtml()}</div>${wishNote}${kind === 'shop' && typeof listFootHtml === 'function' && listsSee() ? listFootHtml('') : ''}`;
+  return `${head(title)}${typeof typeLine === 'function' ? typeLine(kind) : ''}${p === 'view' ? `<p class="typeline"><b>${tl('Nur ansehen')}</b></p>` : ''}${reloginHint()}<div class="${p === 'view' ? 'readonly' : ''}">${kind === 'shop' ? shopHtml() : errandHtml()}</div>${wishNote}${kind === 'shop' && typeof listFootHtml === 'function' && listsSee() ? listFootHtml('') : ''}`;
 }
 
 // ---------- Welcome (first start only) ----------
@@ -653,7 +652,7 @@ async function welcomeDone() {
   el?.remove();
   if (home) {
     if (!GEO.plz.length) await loadGeo();
-    setHome(home);
+    setHome(home, true); // no toast over the first view
     const h = homeOf();
     if (h) map.setView([h.lat, h.lon], 15);
   }
@@ -729,7 +728,7 @@ function careEditView() {
   if (!D.contacts.length) D.contacts.push({ name: '', phone: '', rel: '' });
   const by = c?.consentBy && adultById(c.consentBy)?.name, at = c?.consentAt ? new Date(String(c.consentAt).replace(' ', 'T')).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   const area = (id, label, key, max, ph) => `<div class="field"><label for="${id}">${label} <small class="muted">${tl('freiwillig')}</small></label><textarea id="${id}" data-caref="${key}" maxlength="${max}" rows="2" placeholder="${esc(ph)}">${esc(D[key])}</textarea></div>`;
-  return `${head(tl('Notfall-Infos'), esc(k.name || tl('Kind')))}
+  return `${head(tl('Notfall-Infos für {name}', { name: esc(k.name || tl('Kind')) }))}
     <p class="text">${tl('Damit Babysitter, Großeltern und andere Helfer:innen im Notfall Bescheid wissen. Wer es sieht, bestimmt der Admin unter Personen bei „Notfall-Infos“, solange der Zugang der Person läuft.')}</p>
     ${area('careAll', tl('Allergien'), 'allergies', 300, tl('z. B. Erdnüsse'))}
     ${area('careMeds', tl('Medikamente'), 'meds', 300, tl('z. B. Notfallspray, im Rucksack'))}
@@ -1478,7 +1477,7 @@ const consentBox = id => `<label class="consent"><input type="checkbox" id="${id
 const pendingEmail = () => { try { return localStorage.getItem('djuu.pendingEmail') || ''; } catch (e) { return ''; } };
 
 function guestHub() {
-  return `<div class="wirhead guest"><span class="av lg ghost">${svg('user')}</span><h2>${tl('Wir')}<span class="sub">${tl('Nicht angemeldet · Daten nur auf diesem Gerät')}</span></h2></div>
+  return `<div class="wirhead guest"><span class="av lg ghost">${svg('user')}</span><h2>${tl('Wir')}</h2></div>
     <div class="card hero"><h4>${tl('Konto erstellen')}</h4><p class="text">${tl('Mit E-Mail und Passwort bleiben deine Infos auf allen Geräten und du kannst deine Familie verbinden.')}</p>
       <button type="button" class="btn big primary" data-wir="register">${tl('Registrieren')}</button>
       <button type="button" class="btn big" data-wir="login">${tl('Ich habe schon ein Konto')}</button>
