@@ -7,7 +7,13 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '1.08';
+const VERSION = '1.09';
+// djuu.de/#diag: a small box with what the map is doing and the last errors, to find a fault on a phone (counts only,
+// nothing personal: no names, places or coordinates)
+const DIAG_ERR = [];
+window.addEventListener('error', e => { DIAG_ERR.push(`${String(e.message).slice(0, 140)} @${String(e.filename || '').split('/').pop()}:${e.lineno}`); });
+window.addEventListener('unhandledrejection', e => { DIAG_ERR.push(`promise: ${String(e.reason?.stack || e.reason?.message || e.reason).slice(0, 200)}`); });
+const diagNote = (where, e) => { DIAG_ERR.push(`${where}: ${String(e?.stack || e?.message || e).slice(0, 200)}`); };
 const CONTACT = window.DJUU_CONTACT || {}; // config.js: reports and feedback stay hidden until an address is set
 // Logo on light backgrounds, as specified in the design PDF.
 const LOGO = `<span class="logo" role="img" aria-label="djuu"><span style="color:#6B4EE6">d</span><span style="color:#0E8F84">j</span><span style="color:#D6336C">u</span><span style="color:#CC6A00">u</span>
@@ -635,8 +641,10 @@ function addUserPlaces() {
   SI = null;
   for (let i = places.length - 1; i >= 0; i--) if (places[i].user) { byId.delete(places[i].id); places.splice(i, 1); }
   const add = (c, mine) => {
-    if (byId.has(c.placeId) || !c.cat) return;
-    const p = { id: c.placeId, name: c.name, named: true, cat: c.cat, lat: c.lat, lon: c.lon, district: nearestDistrict(c.lat, c.lon) || '', f: {}, srcs: [], tags: new Set([c.cat]), mine, user: true, pending: !!c.pending };
+    // an entry without a usable point cannot be drawn (it would stop every pin, v1.09)
+    const lat = +c.lat, lon = +c.lon;
+    if (byId.has(c.placeId) || !c.cat || !lat || !lon || !isFinite(lat) || !isFinite(lon)) return;
+    const p = { id: c.placeId, name: c.name, named: true, cat: c.cat, lat, lon, district: nearestDistrict(lat, lon) || '', f: {}, srcs: [], tags: new Set([c.cat]), mine, user: true, pending: !!c.pending };
     if (c.hours) { p.hoursRaw = c.hours; p.oh = parseOH(c.hours); }
     places.push(p); byId.set(p.id, p);
   };
@@ -1181,6 +1189,8 @@ function inSelection(p) {
   }
   return false;
 }
+// a place whose data breaks the check is left out (and noted for #diag) instead of stopping the whole map (v1.09)
+const safeIn = p => { try { return inSelection(p); } catch (e) { if (!safeIn.told) { safeIn.told = 1; diagNote('select ' + p.id, e); } return false; } };
 function compute() {
   offerPlaces = new Map();
   offerDate = new Map();
@@ -1195,7 +1205,7 @@ function compute() {
   const res = { match: [], unknown: [] };
   AGE_MAYBE.clear();
   for (const p of places) {
-    if (!inSelection(p)) continue;
+    if (!safeIn(p)) continue;
     if (qHits && !qHits.has(p.id)) continue;
     let unk = false, ok = true, maybe = false;
     for (const f of fs) {
@@ -1217,7 +1227,7 @@ let last = { match: [], unknown: [] };
 const shownList = () => state.showUnknown ? last.match.concat(last.unknown) : last.match;
 let onlyMarker = null, shownMk = new Set();
 function refresh() {
-  last = compute();
+  try { last = compute(); } catch (e) { diagNote('compute', e); }
   if (onlyMarker) { map.removeLayer(onlyMarker); onlyMarker = null; }
   const og = offerGroup(), only = state.onlyPlace && byId.get(state.onlyPlace), want = new Set();
   if (only) {
@@ -1226,13 +1236,15 @@ function refresh() {
       .on('click', () => showPlace(only.id, true));
     if (!state.drawing) onlyMarker.addTo(map);
   } else {
-    for (const p of last.match) want.add(markerFor(p, false, og));
-    if (state.showUnknown) for (const p of last.unknown) want.add(markerFor(p, true, og));
+    // a place with broken data (no coordinates) is left out instead of stopping every pin (v1.09)
+    const put = (p, unk) => { try { want.add(markerFor(p, unk, og)); } catch (e) { if (!put.told) { put.told = 1; diagNote('marker ' + p.id, e); } } };
+    for (const p of last.match) put(p, false);
+    if (state.showUnknown) for (const p of last.unknown) put(p, true);
   }
   // only what is on screen goes onto the map, and only the difference to before (see thin)
   shownMk = want;
-  thin();
-  drawMyPlaces();
+  try { thin(); } catch (e) { diagNote('thin', e); }
+  try { drawMyPlaces(); } catch (e) { diagNote('myplaces', e); }
   renderTop();
   if (['list', 'filters'].includes(view().type) || (view().type === 'search' && (ASK.wo || ASK.fi) && !state.sq && !ASK.u)) renderPanel();
 }
@@ -3994,3 +4006,15 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     if (hadWorker && !window.djuuReloading && Date.now() - openedAt < 15000) { window.djuuReloading = true; location.reload(); }
   });
 }
+function showDiag() {
+  let box = document.getElementById('diagbox');
+  if (!box) { box = document.createElement('pre'); box.id = 'diagbox'; box.style.cssText = 'position:fixed;left:8px;right:8px;top:8px;z-index:99999;max-height:60vh;overflow:auto;margin:0;padding:10px;background:#fff;color:#111;font:11px/1.35 monospace;border:2px solid #6B4EE6;border-radius:10px;white-space:pre-wrap'; box.onclick = () => box.remove(); document.body.appendChild(box); }
+  const a = state.area, cnt = (f, d = '-') => { try { return f(); } catch { return d; } };
+  box.textContent = [`Djuu ${VERSION} · SW ${navigator.serviceWorker?.controller ? 'on' : 'off'} · ${innerWidth}x${innerHeight}`,
+    `Orte ${places.length} · passend ${cnt(() => last.match.length)} · unbekannt ${cnt(() => last.unknown.length)} · Marker ${cnt(() => shownMk.size)} · Pins ${cnt(() => pinOn.size)} · Mini ${cnt(() => dotOn.size)}`,
+    `Zoom ${cnt(() => map.getZoom())} · Gebiet ${a?.type}${a?.type === 'district' ? ' ' + cnt(() => dNames(a).length) : ''}${a?.type === 'radius' ? ' ' + a.r + ' m, ' + (String(a.center).startsWith('place:') ? 'Ort' : a.center === 'me' ? 'ich' : 'Punkt') : ''}`,
+    `Kategorien ${state.groups.size} · Tags ${state.tags.size} · Filter ${state.filters.size} · io ${state.io || '-'} · Frage ${state.preset ? 'ja' : '-'} · Suche ${state.q ? 'ja' : '-'} · nurOrt ${state.onlyPlace ? 'ja' : '-'} · Termine ${state.evIds ? 'ja' : '-'}`,
+    `Konto ${typeof auth !== 'undefined' && auth?.token ? 'ja' : 'nein'} · Wir ${typeof auth !== 'undefined' && auth?.family ? 'ja' : 'nein'} · Gemerkt ${store.favorites.length} · Meine Orte ${(store.places || []).length}/${savedPlaces().length} · eigene neue Orte ${store.contributions.filter(c => c.isNew).length} · Community-Orte ${cnt(() => commNewPlaces().length)}`,
+    `Position ${state.me ? 'ja' : 'nein'} · Fehler ${DIAG_ERR.length}`, ...DIAG_ERR.slice(-6)].join(String.fromCharCode(10));
+}
+if (location.hash === '#diag') setInterval(showDiag, 1500);
