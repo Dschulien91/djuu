@@ -15,7 +15,6 @@ const LIST_KINDS = () => [['shop', tl('Einkauf'), 'cart'], ['todo', tl('To-do'),
 // one short line per kind of list (lists card, list pages, "Neue Liste"); errands = Besorgungen
 const LIST_LINES = () => ({ shop: tl('Supermarkt und Drogerie'), errands: tl('Größere Sachen: Kleidung, Möbel, Ausstattung'), todo: tl('Was zu tun ist: anrufen, anmelden, erledigen'),
   pack: tl('Immer wieder benutzen'), wish: tl('Geschenke, die ihr euch wünscht') });
-const typeLine = kind => `<p class="typeline">${esc(LIST_LINES()[kind] || '')}</p>`;
 // starting points for packing lists (the entries are ordinary entries afterwards)
 const PACK_TEMPLATES = () => [
   ['kita', tl('Kita-Tasche'), [tl('Wechselkleidung'), tl('Windeln'), tl('Feuchttücher'), tl('Matschhose'), tl('Gummistiefel'), tl('Hausschuhe'), tl('Trinkflasche'), tl('Brotdose'), tl('Sonnencreme'), tl('Kuscheltier')]],
@@ -51,9 +50,8 @@ function wirListsCard() {
   if (!shop && !err && !lists) return '';
   const row = (attrs, icon, name, sub) => `<li><button type="button" class="prow" ${attrs}><span class="navic">${svg(icon)}</span><span class="navtx"><b>${esc(name)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${svg('next')}</button></li>`;
   const rows = [];
-  const L = LIST_LINES();
-  if (shop) { const n = openItems('').length; rows.push(row('data-wir="shop"', 'cart', tl('Einkauf'), `${L.shop} · ${n ? tl('{n} offen', { n }) : tl('Noch leer')}`)); }
-  if (err) { const n = store.errands.filter(x => x.state !== 'gekauft').length; rows.push(row('data-wir="errands"', 'list', tl('Besorgungen'), `${L.errands} · ${n ? tl('{n} offen', { n }) : tl('Alles erledigt')}`)); }
+  if (shop) { const n = openItems('').length; rows.push(row('data-wir="shop"', 'cart', tl('Einkauf'), n ? tl('{n} offen', { n }) : tl('Noch leer'))); }
+  if (err) { const n = store.errands.filter(x => x.state !== 'gekauft').length; rows.push(row('data-wir="errands"', 'list', tl('Besorgungen'), n ? tl('{n} offen', { n }) : tl('Alles erledigt'))); }
   const active = lists ? store.lists.filter(l => !l.archived && listPerm(l) !== 'none').sort((a, b) => (a.sort || 0) - (b.sort || 0) || a.at - b.at) : [];
   for (const l of active.slice(0, 4)) rows.push(row(`data-listopen="${esc(l.id)}"`, LIST_KINDS().find(k => k[0] === l.kind)[2], l.name, listSub(l)));
   const more = active.length > 4;
@@ -78,10 +76,10 @@ function listsView() {
   const archived = store.lists.filter(l => l.archived && listPerm(l) !== 'none');
   const any = sortedLists('shop').length + sortedLists('todo').length + sortedLists('pack').length + sortedLists('wish').length;
   return `${head(tl('Listen'), tl('Einkauf, To-dos, Packlisten und Wünsche'))}
-    ${shop ? sec(tl('Einkaufslisten'), LIST_LINES().shop, main.concat(sortedLists('shop').map(l => row(l, subOf(l))))) : ''}
-    ${todo ? sec(tl('To-dos'), LIST_LINES().todo, sortedLists('todo').map(l => row(l, subOf(l)))) : ''}
-    ${shop ? sec(tl('Packlisten'), LIST_LINES().pack, sortedLists('pack').map(l => row(l, subOf(l)))) : ''}
-    ${shop ? sec(tl('Wunschlisten'), LIST_LINES().wish, sortedLists('wish').map(l => row(l, subOf(l)))) : ''}
+    ${shop ? sec(tl('Einkaufslisten'), '', main.concat(sortedLists('shop').map(l => row(l, subOf(l))))) : ''}
+    ${todo ? sec(tl('To-dos'), '', sortedLists('todo').map(l => row(l, subOf(l)))) : ''}
+    ${shop ? sec(tl('Packlisten'), '', sortedLists('pack').map(l => row(l, subOf(l)))) : ''}
+    ${shop ? sec(tl('Wunschlisten'), '', sortedLists('wish').map(l => row(l, subOf(l)))) : ''}
     ${!any ? `<div class="empty"><b>${tl('Mehr Listen, wenn ihr sie braucht.')}</b>${tl('Zum Beispiel eine Drogerie-Liste, To-dos fürs Wochenende oder die Kita-Tasche zum Abhaken.')}</div>` : ''}
     ${canNewList() ? `<button type="button" class="linkbtn plus" data-listnew="1">${svg('plus')}${tl('Neue Liste')}</button>` : ''}
     ${archived.length ? `<details class="fold"><summary>${tl('Archiviert ({n})', { n: archived.length })}</summary><ol class="card plist">${archived.map(l => row(l, subOf(l))).join('')}</ol></details>` : ''}`;
@@ -100,7 +98,7 @@ function listNewView() {
   const ph = { shop: tl('z. B. Drogerie'), todo: tl('z. B. Wochenende'), pack: tl('z. B. Kita-Tasche'), wish: tl('z. B. Emma · Weihnachten') }[D.kind];
   return `${head(tl('Neue Liste'))}
     <div class="radiocards kinds" role="radiogroup">${kinds.map(([k, l, ic]) => `<button type="button" role="radio" aria-checked="${D.kind === k}" class="radiocard${D.kind === k ? ' on' : ''}" data-listkind="${k}"><span class="navic">${svg(ic)}</span><span class="navtx"><b>${l}</b><small>${esc(LIST_LINES()[k])}</small></span><i class="radio"></i></button>`).join('')}</div>
-    <p class="muted text">${{ shop: tl('Eine weitere Einkaufsliste, sortiert nach Gängen wie die große.'), todo: tl('Aufgaben, auf Wunsch mit Person und Datum.'), pack: tl('Zum Abhaken beim Packen. Danach alles auspacken und beim nächsten Mal wieder benutzen.'),
+    <p class="note">${{ shop: tl('Eine weitere Einkaufsliste, sortiert nach Gängen wie die große.'), todo: tl('Aufgaben, auf Wunsch mit Person und Datum.'), pack: tl('Zum Abhaken beim Packen. Danach alles auspacken und beim nächsten Mal wieder benutzen.'),
       wish: tl('Wünsche sammeln, zum Beispiel für Geburtstag oder Weihnachten. Wer etwas schenkt, trägt sich ein, damit nichts doppelt kommt.') }[D.kind]}</p>
     ${D.kind === 'wish' ? wishFieldsHtml(D) : ''}
     <div class="field"><label for="listName">${tl('Name')}</label><input id="listName" maxlength="40" value="${esc(D.name)}" placeholder="${esc(ph)}"></div>
@@ -141,7 +139,7 @@ function oneListView() {
   if (p === 'none') return `${head(esc(l.name))}<div class="empty"><b>${tl('Diese Liste ist für dich nicht freigegeben.')}</b>${tl('Der Admin eures Wir kann sie für dich freigeben.')}</div>`;
   const state = [p === 'view' ? tl('Nur ansehen') : '', l.archived ? tl('Archiviert') : ''].filter(Boolean).join(' · ');
   const body = l.kind === 'todo' ? todoHtml(l, p === 'view') : l.kind === 'pack' ? packHtml(l, p === 'view') : l.kind === 'wish' ? wishHtml(l, p === 'view') : (SH.list = l.id, shopHtml());
-  return `${head(esc(l.name))}${typeLine(l.kind)}${state ? `<p class="typeline"><b>${esc(state)}</b></p>` : ''}${typeof reloginHint === 'function' ? reloginHint() : ''}<div class="${p === 'view' ? 'readonly' : ''}">${body}</div>${listFootHtml(l.id)}`;
+  return `${head(esc(l.name))}${state ? `<p class="typeline"><b>${esc(state)}</b></p>` : ''}${typeof reloginHint === 'function' ? reloginHint() : ''}<div class="${p === 'view' ? 'readonly' : ''}">${body}</div>${['pack', 'shop'].includes(l.kind) ? '' : listFootHtml(l.id)}`;
 }
 // at the end of every list: its settings (name, following, archive) – for the main list only following
 const listFootHtml = id => `<p class="center listfoot"><button type="button" class="linkbtn" data-listedit="${esc(id || 'main')}">${svg('gear')}${id ? tl('Liste bearbeiten') : tl('Mitteilungen zu dieser Liste')}</button></p>`;
@@ -188,11 +186,11 @@ function packHtml(l, ro) {
       <button type="button" class="shname" data-pktoggle="${esc(i.id)}">${esc(i.name)}${unsavedMark(i)}</button>
       ${LS.packEdit && !ro ? `<button type="button" class="round sm" data-pkdel="${esc(i.id)}" aria-label="${tl('Löschen')}">${svg('close')}</button>` : ''}</li>`;
   return `${all.length ? `<div class="packbar" role="progressbar" aria-valuemin="0" aria-valuemax="${all.length}" aria-valuenow="${packed}"><i style="width:${Math.round(packed / all.length * 100)}%"></i></div>
-      <p class="note">${packed === all.length ? tl('Alles eingepackt.') : tl('{n} von {m} eingepackt', { n: packed, m: all.length })}</p>` : ''}
+      <p class="note keep">${packed === all.length ? tl('Alles eingepackt.') : tl('{n} von {m} eingepackt', { n: packed, m: all.length })}</p>` : ''}
     <form class="shadd" id="pkForm" data-list="${esc(l.id)}"><input id="pkIn" autocomplete="off" placeholder="${tl('Was muss mit?')}" maxlength="60" aria-label="${tl('Neuer Eintrag')}"><button type="submit" class="btn primary" aria-label="${tl('Hinzufügen')}">${svg('plus')}</button></form>
     ${all.length ? `<ol class="shlist">${all.map(row).join('')}</ol>` : `<div class="empty"><b>${tl('Die Liste ist leer.')}</b>${tl('Was einmal draufsteht, bleibt für das nächste Mal.')}</div>`}
-    ${all.length && !ro ? `<div class="sticky-bar"><button type="button" class="btn" data-pkedit="1">${LS.packEdit ? tl('Fertig') : tl('Bearbeiten')}</button><button type="button" class="btn big primary" data-pkreset="${esc(l.id)}"${packed ? '' : ' disabled'}>${tl('Alles auspacken')}</button></div>
-      <p class="note">${tl('„Alles auspacken“ nimmt die Haken weg. Die Einträge bleiben für das nächste Mal.')}</p>` : ''}`;
+    ${all.length && !ro ? `<p class="note">${tl('„Alles auspacken“ nimmt die Haken weg. Die Einträge bleiben für das nächste Mal.')}</p>` : ''}${listFootHtml(l.id)}
+    ${all.length && !ro ? `<div class="sticky-bar"><button type="button" class="btn" data-pkedit="1">${LS.packEdit ? tl('Fertig') : tl('Bearbeiten')}</button><button type="button" class="btn big primary" data-pkreset="${esc(l.id)}"${packed ? '' : ' disabled'}>${tl('Alles auspacken')}</button></div>` : ''}`;
 }
 
 // ---------- List settings: name, following (push), archive, delete ----------
@@ -211,13 +209,12 @@ function listEditView() {
     ${wish ? wishFieldsHtml(LS.wedit) : ''}
     ${!main && edit ? `<div class="field"><label for="listRename">${tl('Name')}</label><input id="listRename" maxlength="40" value="${esc(wish ? LS.wedit.name : l.name)}"></div>` : ''}
     ${wish ? wishMoreHtml(LS.wedit) : ''}
-    <div class="card">${toggleRow(`data-listfollow="${esc(main ? 'main' : l.id)}"${LS.busy ? ' disabled' : ''}`, on, tl('Mitteilung bei neuen Einträgen'), tl('Aufs Handy, wenn jemand anderes etwas hinzufügt'))}</div>
+    ${toggleRow(`data-listfollow="${esc(main ? 'main' : l.id)}"${LS.busy ? ' disabled' : ''}`, on, tl('Mitteilung bei neuen Einträgen'), tl('Aufs Handy, wenn jemand anderes etwas hinzufügt'))}
     <p class="note">${can ? tl('Gilt nur für dich. Ausschalten jederzeit hier oder unter Ich & Einstellungen › Mitteilungen aufs Handy.') : pushUnsupportedText()}</p>
-    ${!main && edit ? `<div class="stick"><button type="button" class="btn big primary" data-listrename="${esc(l.id)}">${tl('Speichern')}</button></div>
-      ${wish && wishCopy(l.id, true).length ? `<button type="button" class="btn wide" data-wscarry="${esc(l.id)}">${tl('Offene Wünsche auf eine neue Liste übernehmen')}</button>` : ''}
+    ${!main && edit ? `${wish && wishCopy(l.id, true).length ? `<button type="button" class="btn wide" data-wscarry="${esc(l.id)}">${tl('Offene Wünsche auf eine neue Liste übernehmen')}</button>` : ''}
       <button type="button" class="btn wide" data-listarchive="${esc(l.id)}">${l.archived ? tl('Wieder hervorholen') : tl('Archivieren')}</button>
       <p class="note">${l.archived ? tl('Die Liste steht dann wieder bei den anderen.') : tl('Archivierte Listen bleiben erhalten und stehen unten unter „Archiviert“.')}</p>
-      <button type="button" class="btn wide danger" data-listdel="${esc(l.id)}">${tl('Liste löschen')}</button>` : ''}`;
+      <div class="stick"><button type="button" class="btn big primary" data-listrename="${esc(l.id)}">${tl('Speichern')}</button><button type="button" class="btn ghost danger" data-listdel="${esc(l.id)}">${tl('Liste löschen')}</button></div>` : ''}`;
 }
 // why push does not work here, calmly (iPhone: only for Djuu on the home screen)
 // (here: the push page itself, where the setting is for this device only)

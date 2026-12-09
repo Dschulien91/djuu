@@ -276,7 +276,7 @@ function calAgendaHtml() {
     <p class="note calsub">${CAL.date === today ? (CAL.span === 8 ? tl('Heute und die nächsten 7 Tage') : tl('Die nächsten {n} Tage', { n: CAL.span })) : tl('Ab {date}', { date: dOf(CAL.date).toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'long' }) })}</p>
     ${sections}
     ${!any && !later.length && CAL.span > 8 ? `<div class="empty"><b>${tl('Noch nichts eingetragen.')}</b></div>` : ''}
-    ${later.length ? `<div class="sec"><h4>${tl('Später')}<small>${tl('Die nächsten Einträge danach')}</small></h4><ol class="card plist callist">${later.map(laterRow).join('')}</ol></div>` : ''}
+    ${later.length ? `<div class="sec"><h4>${tl('Später')}</h4><ol class="card plist callist">${later.map(laterRow).join('')}</ol></div>` : ''}
     ${CAL.span < 57 ? `<p class="center"><button type="button" class="linkbtn strong" data-calmore="1">${tl('Weitere 7 Tage')}</button></p>` : ''}
     ${calEdit() ? `<p class="center"><button type="button" class="btn" data-calplan="1">${svg('repeat')}${tl('Abholplan')}</button></p>` : ''}
     <p class="note">${tl('Termine, Abholen und Kita-Schließtage erscheinen auch im Familienkalender eurer Kalender-App (Einstellungen › Familienkalender).')}</p></div>` };
@@ -473,7 +473,7 @@ function calLinkView() {
     ${x ? `<p class="note">${esc(calLinkState(x, true))}</p>` : ''}
     <p class="note">${tl('Djuu liest den Kalender alle 30 Minuten und speichert nur Titel, Zeit und Ort der nächsten Monate. Die Adresse sieht niemand, auch du nicht.')}</p>
     <div class="stick"><button type="button" class="btn big primary" data-clsave="1"${CAL.busy ? ' disabled' : ''}>${CAL.busy ? tl('Wird geladen …') : L.id ? tl('Speichern') : tl('Verbinden')}</button>
-      ${L.id ? `<button type="button" class="btn ghost" data-cldel="1"${CAL.busy ? ' disabled' : ''}>${tl('Trennen')}</button>` : ''}</div>`;
+      ${L.id ? `<button type="button" class="btn ghost danger" data-cldel="1"${CAL.busy ? ' disabled' : ''}>${tl('Trennen')}</button>` : ''}</div>`;
 }
 function calLinkRead() {
   const L = CAL.link; if (!L) return;
@@ -627,7 +627,7 @@ function calEntryView() {
       ${closed ? `<input id="calEnd" type="date" value="${esc(D.end || D.date)}" min="${esc(D.date)}" aria-label="${tl('Bis')}">` : `<input id="calFrom" type="time" value="${esc(D.from)}" aria-label="${tl('Von')}"><input id="calTo" type="time" value="${esc(D.to)}" aria-label="${tl('Bis')}">`}</div>
       ${closed ? '' : `<p class="note">${tl('Ohne Uhrzeit gilt der Eintrag den ganzen Tag.')}</p>`}</div>
     ${closed || one ? '' : `<div class="field"><label for="calRepeat">${tl('Wiederholen')}</label><select id="calRepeat">${CAL_REPEATS().map(([v, l]) => `<option value="${v}"${D.repeat === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
-      ${D.repeat ? `<label class="small" for="calUntil">${tl('Bis (freiwillig)')}</label><input id="calUntil" type="date" value="${esc(D.until)}" min="${esc(D.date)}">` : ''}</div>`}
+      ${D.repeat ? `<label class="small" for="calUntil">${tl('Bis')} <small class="muted">${tl('freiwillig')}</small></label><input id="calUntil" type="date" value="${esc(D.until)}" min="${esc(D.date)}">` : ''}</div>`}
     ${run ? `<div class="field"><label>${D.kind === 'pickup' ? tl('Wer holt ab?') : tl('Wer bringt?')}</label>${chips(adults, D.who, 'data-calrun')}</div>` : ''}
     ${run || closed ? '' : `${kids.length ? `<div class="field"><label>${tl('Für wen')} <small class="muted">${tl('freiwillig')}</small></label>${chips(kids, D.kids, 'data-calkid')}</div>` : ''}
       <div class="field"><label>${tl('Wer kümmert sich?')} <small class="muted">${tl('freiwillig')}</small></label>${chips(adults, D.who, 'data-calwho')}
@@ -650,7 +650,7 @@ function calEntryView() {
         <span class="tglr"><span class="tglbox"><input type="checkbox" role="switch" id="calPin" aria-label="${tl('Anheften')}"${D.pin ? ' checked' : ''}${full ? ' disabled' : ''}></span></span></label></div>`;
     })() : ''}
     ${one && changeOf(CAL.series, D.occ) ? `<p class="center"><button type="button" class="linkbtn" data-calrevert="1">${tl('Änderung für diesen Tag zurücknehmen')}</button></p>` : ''}
-    <div class="stick"><button type="button" class="btn big primary" data-calsave="1">${tl('Speichern')}</button>${D.id ? `<button type="button" class="btn ghost" data-caldel="1">${one ? tl('Nur diesen löschen') : tl('Löschen')}</button>` : ''}</div>
+    <div class="stick"><button type="button" class="btn big primary" data-calsave="1">${tl('Speichern')}</button>${D.id ? `<button type="button" class="btn ghost danger" data-caldel="1">${one ? tl('Nur diesen löschen') : tl('Löschen')}</button>` : ''}</div>
     ${D.id && D.repeat && !D.occ ? `<p class="note center">${tl('Ändern und Löschen gilt für alle Wiederholungen.')}</p>` : ''}`;
 }
 // what is typed stays when a chip or tab redraws the page
@@ -818,7 +818,7 @@ function calKidHtml(k) {
   const today = kOf(today0());
   const list = store.cal.filter(e => e.kind === 'closed' && (e.kids || []).includes(k.id) && (e.end || e.date) >= today).sort((a, b) => a.date.localeCompare(b.date));
   const range = e => { const a = dOf(e.date).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }); return e.end && e.end !== e.date ? `${a} – ${dOf(e.end).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' })}` : a; };
-  return `<div class="sec"><h4>${tl('Kita-Schließtage')}<small>${tl('Erscheinen im Kalender')}</small></h4>
+  return `<div class="sec"><h4>${tl('Kita-Schließtage')}</h4>
     ${list.length ? `<ol class="card plist">${list.map(e => `<li><button type="button" class="prow" data-calopen="${esc(e.id)}"${calEdit() ? '' : ' disabled'}><span class="navic">${svg('house')}</span><span class="navtx"><b>${esc(range(e))}</b>${e.place || e.title ? `<small>${esc(e.title || e.place)}</small>` : ''}</span></button></li>`).join('')}</ol>` : `<p class="muted text">${tl('Keine eingetragen.')}</p>`}
     ${calEdit() ? `<button type="button" class="linkbtn plus" data-calclosed="${esc(k.id)}">${svg('plus')}${tl('Schließtage eintragen')}</button>` : ''}</div>`;
 }

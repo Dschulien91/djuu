@@ -373,8 +373,8 @@ textarea { min-height: 80px; resize: vertical; }
   .leaflet-bottom.leaflet-left { bottom: 0; }
   .panel[data-size="peek"] .ph { text-align: left; }
 }
-.panel[data-size="peek"] .panel-body > :not(.ph):not(.panelhead) { display: none; }
-@media (min-width: 900px) { .panel[data-size] .panel-body > :not(.ph) { display: revert-layer; } }
+/* only on phones: at desk width the panel is always open (v1.13: the old "revert-layer" broke the search field there) */
+@media (max-width: 899.98px) { .panel[data-size="peek"] .panel-body > :not(.ph):not(.panelhead) { display: none; } }
 
 /* v0.11: map style picker, weather chip, photo */
 .stylesec { flex-basis: 100%; margin: 14px 0 6px; font-size: 13px; font-weight: 700; color: var(--muted); }
@@ -1641,3 +1641,64 @@ select.alarmadd { color: var(--brand); font-weight: 600; }
 /* v1.08: a section after an open sub-category fold gets its own line, like the folds */
 .ffold + .sec { border-top: 1px solid var(--line); padding-top: 14px; margin-top: 20px; }
 .ffbody { padding: 10px 0 4px; }
+
+/* ---------- v1.13: one look for one function (whole-app review) ---------- */
+/* page heads and the main bar: the colour of the sheet, the bar always at the bottom of the page */
+.sticky-bar, .stick, .caltop { background: #FFFCF5; }
+.panel-body:has(> .sticky-bar), .panel-body:has(> form > .sticky-bar), .panel-body:has(> #searchHome:not([hidden])) { display: flex; flex-direction: column; }
+.panel-body:has(> .sticky-bar) > *, .panel-body:has(> form > .sticky-bar) > *, .panel-body:has(> #searchHome) > * { flex: none; }
+.panel-body > form:has(> .sticky-bar), .panel-body > #searchHome:not([hidden]), .pagewrap > form:has(> .stick), .pagewrap > div:has(> .sticky-bar) { flex: 1 0 auto; display: flex; flex-direction: column; }
+.panel-body > .sticky-bar, form > .sticky-bar, form > .stick, #searchHome > .sticky-bar, .pagewrap > div > .sticky-bar { margin-top: auto; }
+.panel-body > .sticky-bar::before, form > .sticky-bar::before { content: none; }
+#searchHome > * , .pagewrap > div:has(> .sticky-bar) > *, form:has(> .sticky-bar) > *, form:has(> .stick) > * { flex: none; }
+.panel-body > .sec:has(+ .sticky-bar), .panel-body > .tgl:has(+ .sticky-bar), #searchHome > :nth-last-child(2) { margin-bottom: 18px; }
+/* the bar inside a page with 24 px of room at the bottom reaches the edge of the sheet */
+.stick .btn.ghost.danger { border-color: transparent; background: none; color: #C2255C; min-height: 44px; }
+.btn.big.wide { flex: none; }
+/* the "i" stays next to its word */
+details.fold > summary { justify-content: flex-start; gap: 8px; min-height: 28px; }
+details.fold > summary::after { margin-left: auto; }
+.infobtn { flex: none; }
+/* headings: one style, no capitals, no violet */
+.shcat, .stylesec, fieldset.bezirk legend, .dayhead { font: 600 16px/1.2 var(--font-display); color: var(--ink); text-transform: none; letter-spacing: -.01em; }
+.shcat { margin: 20px 0 4px; }
+.stylesec { margin: 18px 0 8px; }
+/* hearts: pink and filled once saved, everywhere */
+.act.on, .pinacts .btn.on { color: #D6336C; }
+.act.on[data-fav] svg.i, .act.on[data-saveoffer] svg.i, .pinacts .btn.on svg.i { fill: currentColor; }
+/* action buttons share the width, however many there are */
+.acts { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+/* what is known about a place: facts, not buttons */
+.keyfacts { margin: 12px 0 4px; }
+/* switches */
+.tgl input[type=checkbox], .tglbox input[type=checkbox] { background: #B8B3CC; }
+.tgl input[type=checkbox]:checked, .tglbox input[type=checkbox]:checked { background: var(--brand); }
+/* Ja / Nein / Weiß nicht like every other switch of choices; only a real answer is violet */
+.seg { border-radius: 999px; padding: 4px; gap: 4px; }
+.seg button { min-height: 40px; border-radius: 999px; font: 600 14.5px var(--font-display); }
+.seg button.on.yes, .seg button.on.no, .seg button.on.leashed { background: var(--brand); color: #fff; }
+/* lists to choose from: one arrow, one shape */
+.field select, .eredit select, .permrow select.lvl { -webkit-appearance: none; appearance: none; background: var(--surface) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236B4EE6' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") right 12px center / 16px no-repeat; padding-right: 36px; }
+.permrow select.lvl { width: auto; min-height: 36px; padding: 0 30px 0 12px; border: 0; border-radius: 999px; background-color: var(--surface-2); background-position: right 10px center; background-size: 14px; color: var(--brand); font: 700 13px var(--font-body); }
+.permrow select.lvl:disabled { background-image: none; padding-right: 12px; color: var(--muted); }
+/* a photo is added with a button */
+.flabel { font-weight: 700; font-size: 14px; }
+.filebtn { position: relative; justify-self: start; cursor: pointer; }
+.filebtn:focus-within { outline: 3px solid var(--sun); outline-offset: 2px; }
+/* rows: nothing may push the heart off the page, and everything starts on the same left edge */
+.item.offer { grid-template-columns: 58px minmax(0, 1fr) auto; }
+.mini span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.item.evrow { margin: 0; }
+.evquick { margin: 0 -16px; padding: 2px 16px 4px; }
+.hlrow { scroll-padding: 0 16px; }
+.fgrid.when { display: flex; flex-wrap: wrap; gap: 8px; }
+.fgrid.when .chip { padding: 0 12px; font-size: 14px; }
+.shlist > li:last-child, .erlist > li:last-child { border-bottom: 0; }
+.pincard { padding-top: 6px; }
+.linkbtn:has(> svg.i) { display: inline-flex; align-items: center; gap: 6px; }
+.radrow { margin-top: 14px; }
+.permrow select.lvl { flex: none; }
+.permrow > span { min-width: 0; }
+.fgrid.when .chip.round { margin-left: 0; width: 44px; padding: 0; }
+.fgrid.when { justify-content: flex-start; }
+.fgrid .chip { max-width: 100%; white-space: normal; text-align: left; line-height: 1.2; height: auto; padding-top: 4px; padding-bottom: 4px; }

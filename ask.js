@@ -6,51 +6,29 @@
 'use strict'; // i18n-skip
 
 // ---------- the search page ----------
-const ERLEBEN = ['tipps', 'spielen', 'gastro', 'entdecken', 'kurse', 'events'];
-const SERVICE = ['gesundheit', 'sanitaer', 'laeden', 'familie', 'mobil'];
-const ASK = { open: null, u: null, busy: false, text: '', ai: false, wo: false, fi: false };
-// A category with sub-categories opens in place: its tile becomes one card over both columns (violet edge, light violet),
-// head with icon, name and an arrow up, below all sub-categories as chips. Only one card is open; the other tiles follow below it.
-function tileHtml(id, kind) {
-  const g = GROUP[id], on = state.groups.has(id), subs = TAGS[id] && !g.offers;
-  if (subs && ASK.open === id) return subCardHtml(id, kind);
-  const action = id === 'kurse' ? ' data-evjump="wiederkehrend"' : id === 'events' ? ' data-evjump="einmalig"' : subs ? ` data-subopen="${id}" aria-expanded="false"` : ` data-group="${id}"`;
-  return `<div class="stilewrap"><button type="button" class="stile ${kind}${on ? ' on' : ''}"${action} aria-pressed="${on}">
-      <span class="stic">${svg(g.icon, '')}</span><span class="stlabel">${esc(g.label)}</span>${on ? `<span class="stcheck">${svg('check')}</span>` : ''}${subs ? `<span class="stmore">${svg('next')}</span>` : ''}</button></div>`;
-}
-function subCardHtml(id, kind) {
-  const g = GROUP[id], mine = state.groups.size === 1 && state.groups.has(id), chosen = mine ? [...state.tags].length : 0;
-  return `<div class="subcard ${kind}"><button type="button" class="subhead" data-subopen="${id}" aria-expanded="true" aria-label="${tl('{name} zuklappen', { name: g.label })}">
-      <span class="stic">${svg(g.icon, '')}</span><span class="stlabel">${esc(g.label)}</span>${svg('up')}</button>
-    <div class="subchips">${tagCounts(g).map(([t]) => { const sel = mine && state.tags.has(t.id); return `<button type="button" class="chip${sel ? ' on' : ''}" data-stag="${id}|${t.id}" aria-pressed="${sel}">${sel ? svg('check') : ''}${esc(t.label)}</button>`; }).join('')}</div>
-    ${chosen ? `<button type="button" class="btn primary wide" data-showmap="1">${svg('pin')}${tl('Auf der Karte zeigen')} (${nf.format(last.match.length)})</button>` : ''}</div>`;
-}
+const ASK = { u: null, busy: false, text: '', ai: false };
 function searchView() {
-  const grid = (title, list, kind, extra = '') => `<div class="sec"><h4>${title}</h4><div class="stiles">${list.map(id => tileHtml(id, kind)).join('')}${extra}</div></div>`;
   // v1.02: the page behind the search bar on the map (no tab of its own); "Dringend" stays the red button on the map
-  return `<div class="ph"><button type="button" class="round" data-home="1" aria-label="${tl('Zurück zur Karte')}">${svg('back')}</button><h2>${tl('Was sucht ihr?')}</h2></div>
+  // v1.13: categories and quick questions are the same as in the Filter (whatBlock), chosen the same way
+  const w = whatBlock(), any = state.groups.size || state.preset || state.filters.size || state.io;
+  return `<div class="ph"><button type="button" class="round" data-home="1" aria-label="${tl('Zurück zur Karte')}">${svg('back')}</button><h2>${tl('Was sucht ihr?')}</h2><button type="button" class="round" data-home="1" aria-label="${tl('Schließen')}">${svg('close')}</button></div>
     <form class="searchfield ask" id="askForm" role="search">${svg('sparkle')}<label for="q" class="sr">${tl('Suche')}</label><input id="q" type="search" placeholder="${tl('Suchen oder frag Djuu …')}" autocomplete="off" enterkeyhint="search" value="${esc(state.sq)}">
       ${Speech ? `<button type="button" class="micbtn" data-voice="1" aria-label="${tl('Spracheingabe starten')}">${svg('mic')}</button>` : ''}</form>
     <div id="searchRes">${ASK.u ? askResultsHtml() : searchResults()}</div>
     <div id="searchHome"${state.sq || ASK.u ? ' hidden' : ''}>
       ${foldsHtml()}
-      ${grid(tl('Erleben'), ERLEBEN, 'erleben')}
-      ${grid(tl('Service'), SERVICE, 'service')}
-      <div class="sec"><h4>${tl('Schnelle Fragen')}</h4><ol class="list">${PRESETS.filter(p => !p.quick && (hasDog() || !/hund/.test(p.id))).map(p => `<li><button type="button" class="item" data-preset="${p.id}"><span class="badge" style="--c:var(--brand)">${svg(p.icon, '')}</span><span><h3>${esc(p.label)}</h3></span><span></span></button></li>`).join('')}</ol></div>
-      <button type="button" class="btn" data-group-all="1">${tl('Alle Orte zeigen')}</button>
-      ${ASK.wo || ASK.fi ? `<div class="sticky-bar"><button type="button" class="btn big primary" data-showmap="1">${nf.format(shownTotal())} ${tl('Orte zeigen')}</button></div>` : ''}
+      ${w.what}${w.quick.replace('<details class="fold ffold" data-ffold="quick"', '<details class="fold" open')}
+      <div class="sticky-bar">${any ? `<button type="button" class="btn" data-reset="1">${tl('Zurücksetzen')}</button>` : ''}<button type="button" class="btn big primary" data-showmap="1">${showText(shownTotal())}</button></div>
     </div>`;
 }
-// Wo and Filter: closed rows that say what is set; opened, they work exactly like the Gebiet page and the filter button on
-// the map (the same choices, v1.03: Julian wants the filters here too)
+// Wo and Filter: rows that say what is set and open their pages (the same as from the map)
 function foldsHtml() {
   const fl = [...state.filters].map(f => FILTER_LABEL[f] || f).concat(state.io ? [TAG_LABEL[state.io] || state.io] : []);
-  const row = (key, icon, title, sub, open, set) => `<button type="button" class="sfold${set ? ' set' : ''}" data-sfold="${key}" aria-expanded="${open}">
-      <span class="sfic">${svg(icon)}</span><span class="sftx"><b>${title}</b><small>${esc(sub)}</small></span>${svg('up')}</button>`;
+  const row = (key, icon, title, sub, set) => `<button type="button" class="sfold${set ? ' set' : ''}" data-sfold="${key}">
+      <span class="sfic">${svg(icon)}</span><span class="sftx"><b>${title}</b><small>${esc(sub)}</small></span>${svg('next')}</button>`;
   return `<div class="sfolds">
-    ${row('wo', 'pin', tl('Wo'), areaLabel(), ASK.wo, state.area.type !== 'all')}
-    ${row('fi', 'filter', tl('Filter'), fl.length ? fl.slice(0, 3).join(', ') + (fl.length > 3 ? ` +${fl.length - 3}` : '') : tl('Keine'), ASK.fi, !!fl.length)}
-    ${ASK.wo ? `<div class="sfbody">${areaBody()}</div>` : ASK.fi ? `<div class="sfbody">${filtersBody()}</div>` : ''}</div>`;
+    ${row('wo', 'pin', tl('Wo'), areaLabel(), state.area.type !== 'all')}
+    ${row('fi', 'filter', tl('Filter'), fl.length ? fl.slice(0, 3).join(', ') + (fl.length > 3 ? ` +${fl.length - 3}` : '') : tl('Keine'), !!fl.length)}</div>`;
 }
 
 // ---------- what Djuu understood ----------
@@ -341,13 +319,7 @@ document.addEventListener('submit', e => { if (e.target.id !== 'askForm') return
 document.addEventListener('click', e => {
   const t = e.target.closest('button'); if (!t) return;
   const d = t.dataset;
-  if (d.subopen) { ASK.open = ASK.open === d.subopen ? null : d.subopen; renderPanel(); }
-  else if (d.sfold) go({ type: d.sfold === 'fi' ? 'filters' : 'area' }); // v1.05: Wo and Filter open their own pages (the same as from the map), the search page stays as it is
-  else if (d.stag) {
-    const [gid, tag] = d.stag.split('|');
-    if (!(state.groups.size === 1 && state.groups.has(gid))) { state.groups = new Set([gid]); state.tags.clear(); state.cats.clear(); state.preset = null; state.q = ''; state.mode = GROUP[gid].mode; }
-    toggle(state.tags, tag); state.level = 2; state.listLimit = 40; refresh(); renderPanel();
-  }
+  if (d.sfold) { if (d.sfold !== 'fi') AREA_UI.tab = ''; go({ type: d.sfold === 'fi' ? 'filters' : 'area' }); }
   else if (d.showmap || d.askmap) { if (d.askmap && ASK.partial) { state.showUnknown = true; refresh(); } home('peek'); }
   else if (d.evjump) { EV.page = d.evjump; EV.limit = 60; EV.today = false; stack = [{ type: 'list' }]; go({ type: 'events' }, 'full'); setTab('events'); }
   else if (d.sosopen) { stack = [{ type: 'list' }]; go({ type: 'sos' }, 'full'); locate(false); }

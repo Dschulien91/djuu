@@ -112,7 +112,7 @@ const navRow = (open, icon, title, sub) => `<button type="button" class="navrow"
 const levelSelect = (id, area, value, disabled) => `<select class="lvl" data-perm="${id}|${area}" aria-label="${esc(AREAS.find(a => a[0] === area)[1])}"${disabled ? ' disabled' : ''}>${LEVELS.map(([v, l]) => `<option value="${v}"${value === v ? ' selected' : ''}>${l}</option>`).join('')}</select>`;
 const roleSelect = (list, on, attr, label) => `<select ${attr}="1" aria-label="${esc(label)}"><option value="">${tl('Keine Angabe')}</option>${(on && !list.includes(on) ? [on] : []).concat(list).map(r => `<option value="${esc(r)}"${on === r ? ' selected' : ''}>${esc(r)}</option>`).join('')}</select>`;
 const chipRow = (list, on, attr) => `<div class="fgrid">${list.map(r => `<button type="button" class="chip${on === r ? ' on' : ''}" ${attr}="${esc(r)}" aria-pressed="${on === r}">${on === r ? svg('check') : ''}${esc(r)}</button>`).join('')}</div>`;
-const toggleRow = (attr, on, title, sub, extra = '') => `<label class="tgl"><span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="tglr">${on ? `<small>${tl('Ein')}</small>` : ''}<input type="checkbox" role="switch" ${attr}${on ? ' checked' : ''}${extra}></span></label>`;
+const toggleRow = (attr, on, title, sub, extra = '') => `<label class="tgl"><span><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span><span class="tglr"><input type="checkbox" role="switch" ${attr}${on ? ' checked' : ''}${extra}></span></label>`;
 const hint = text => `<p class="hintbox">${text}</p>`;
 
 // ---------- Hub ----------
@@ -159,7 +159,7 @@ function wirHub() {
   const more = over ? [`<button type="button" class="avbtn named" data-wir="people" aria-label="${tl('Alle anzeigen')}"><span class="av more">+${all - room}</span></button>`] : [];
   const shown = humans.slice(0, h).concat(dg ? [`<span class="avsep" aria-hidden="true"></span>`].concat(pets.slice(0, dg)) : [], more);
   const placeNames = store.places.filter(p => p.mine !== false).map(p => tl(p.name)).slice(0, 3).join(', ') + (store.places.length > 3 ? ' …' : '');
-  const placesSub = !placeNames ? tl('Zuhause, Kita, Arbeit · für Entfernungen und Wege') : placeNames.length <= 26 ? `${placeNames} · ${tl('für Entfernungen und Wege')}` : placeNames;
+  const placesSub = placeNames || tl('Zuhause, Kita, Arbeit');
   const me = meAdult();
   return `${wirHeadHtml()}${reloginHint()}
     ${expired(me) && signedIn() ? hint(tl('Dein Zugang ist abgelaufen. Der Admin kann ihn verlängern.')) : ''}
@@ -178,7 +178,7 @@ function wirHub() {
       ${careRowHtml()}
       ${contactsSee() && ((store.contacts || []).length || contactsEdit()) ? navRow('contacts', 'phone', tl('Wichtige Kontakte'), esc(contactsSub())) : ''}
       ${navRow('places', 'pin', tl('Meine Orte'), esc(placesSub))}
-      ${me?.grp === 'helper' ? '' : navRow('fit', 'star', tl('Was passt zu euch?'), tl('Interessen · damit Djuu passende Ideen zeigt'))}</div>`;
+      ${me?.grp === 'helper' ? '' : navRow('fit', 'star', tl('Was passt zu euch?'), '')}</div>`;
 }
 
 // the head of the Wir: its photo (76 px) or first letter, the name, and what I am here
@@ -211,7 +211,7 @@ function looksTop(x, kind, nameField) {
       ${edit ? `<button type="button" class="linkbtn strong" data-lookphoto="${kind}|${x.id}">${x.photo ? tl('Foto ändern') : tl('Foto hinzufügen')} · ${tl('freiwillig')}</button>` : ''}</div>
     ${nameField}
     ${kind === 'dog' && edit ? `<div class="field"><label>${tl('Farbe')}</label>${colorPicker(x.id, x.color || '#FFD166')}</div>` : ''}
-    ${kind !== 'dog' && edit ? `<div class="field"><label>${tl('Farbe')} <small class="muted">${tl('Gilt für Listen, Filter und Kalender')}</small></label>${colorPicker(x.id, m.color)}</div>` : ''}
+    ${kind !== 'dog' && edit ? `<div class="field"><label>${tl('Farbe')}</label>${colorPicker(x.id, m.color)}</div>` : ''}
     <p class="note">${kind === 'kid' ? tl('Das Foto von {name} sehen nur Mitglieder der Familie.', { name: esc(x.name || tl('Kind')) }) : kind === 'dog' ? tl('Das Foto sehen nur Mitglieder der Familie.') : tl('Alle im Wir sehen das Foto.')}</p>`;
 }
 
@@ -225,7 +225,7 @@ function onboardingView() {
       <div class="looktop"><span class="photobox" id="onbAv">${avatarHtml(av, 'xl')}<button type="button" class="cambtn" data-lookphoto="me|" aria-label="${tl('Foto hinzufügen')}">${svg('camera')}</button></span>
         <button type="button" class="linkbtn strong" data-lookphoto="me|">${me?.photo ? tl('Foto ändern') : tl('Foto hinzufügen')} · ${tl('freiwillig')}</button></div>
       <div class="field"><label for="onbName">${tl('Vorname oder Spitzname')}</label><input id="onbName" maxlength="30" autocomplete="given-name" value="${esc(me?.name || '')}"></div>
-      <div class="field"><label>${tl('Deine Rolle')} <small class="muted">${tl('Freiwillig')}</small></label>${roleSelect(ROLES_ME, me?.role, 'data-onbrole', tl('Deine Rolle'))}</div>
+      <div class="field"><label>${tl('Deine Rolle')} <small class="muted">${tl('freiwillig')}</small></label>${roleSelect(ROLES_ME, me?.role, 'data-onbrole', tl('Deine Rolle'))}</div>
       <div class="field"><label>${tl('Deine Farbe')} <small class="muted">${tl('So erkennt dich deine Familie in Listen und Filtern')}</small></label>${colorPicker('me', c)}</div>
       <div class="stick"><button type="button" class="btn big primary" data-onb="2"${W.busy ? ' disabled' : ''}>${tl('Weiter')}</button></div>`;
   }
@@ -263,19 +263,19 @@ function setPlzPlace(plz, name = tl('Zuhause')) {
 function peopleView() {
   const ms = members(), adults = store.profile.adults, kids = ms.filter(m => m.kid);
   const row = (m, sub, badge) => `<li><button type="button" class="prow" data-wirperson="${m.id}">${avatarHtml(m)}<span class="navtx"><b>${esc(m.name)}${m.id === meId() ? ` ${tl('(du)')}` : ''}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span>${badge ? `<span class="pill ${badge[1]}">${badge[0]}</span>` : ''}${svg('next')}</button></li>`;
-  const group = (title, sub, list) => `<div class="sec"><h4>${title}<small>${sub}</small></h4>${list.length ? `<ol class="card plist">${list.join('')}</ol>` : `<p class="muted text">${tl('Noch niemand.')}</p>`}</div>`;
+  const group = (title, list) => `<div class="sec"><h4>${title}</h4>${list.length ? `<ol class="card plist">${list.join('')}</ol>` : `<p class="muted text">${tl('Noch niemand.')}</p>`}</div>`;
   const adultRow = a => row(ms.find(m => m.id === a.id), adultSub(a), badgeOf(a));
   // under every group its own "+ … hinzufügen": adults and helpers are invited by admins, children by the family group
   const add = (attr, label) => `<button type="button" class="linkbtn plus" ${attr}>${svg('plus')}${label}</button>`;
   return `${head(tl('Personen'), `${tl('Wir')} · ${ms.length} ${ms.length === 1 ? tl('Person') : tl('Personen')}`)}
-    ${group(tl('Erwachsene'), tl('Mit eigenem Zugang'), adults.filter(a => a.grp !== 'helper').map(adultRow))}
+    ${group(tl('Erwachsene'), adults.filter(a => a.grp !== 'helper').map(adultRow))}
     ${isAdmin() ? add('data-addwho="family"', tl('Erwachsene:n hinzufügen')) : ''}
-    ${group(tl('Kinder'), tl('Nur ein Eintrag, kein Zugang'), kids.map(m => { const k = kidById(m.id); return row(m, kidAgeText(k) + (k.approx && !k.remote ? ` · ${tl('Geburtsdatum ergänzen')}` : ''), null); }))}
+    ${group(tl('Kinder'), kids.map(m => { const k = kidById(m.id); return row(m, kidAgeText(k) + (k.approx && !k.remote ? ` · ${tl('Geburtsdatum ergänzen')}` : ''), null); }))}
     ${isAdmin() ? add('data-addwho="kid"', tl('Kind hinzufügen')) : canEditFamily() ? add('data-addkidpage="1"', tl('Kind hinzufügen')) : ''}
-    ${group(tl('Helfer:innen'), isAdmin() ? tl('Du bestimmst, was sie sehen') : adults.filter(a => a.admin).length > 1 ? tl('Die Admins bestimmen, was sie sehen') : tl('Der Admin bestimmt, was sie sehen'), adults.filter(a => a.grp === 'helper').map(adultRow))}
+    ${group(tl('Helfer:innen'), adults.filter(a => a.grp === 'helper').map(adultRow))}
     ${isAdmin() ? add('data-addwho="helper"', tl('Helfer:in hinzufügen')) : ''}
     ${invitesHtml()}
-    ${meAdult()?.grp === 'helper' ? '' : `<div class="sec dogsec"><h4>${tl('Hunde')}<small>${tl('Für Hinweise, wo Hunde erlaubt sind')}</small></h4>
+    ${meAdult()?.grp === 'helper' ? '' : `<div class="sec dogsec"><h4>${tl('Hunde')}</h4>
       ${dogs().length ? `<ol class="card plist dogs">${dogs().map(d => `<li><button type="button" class="prow" data-wirdog="${d.id}">${dogAv(d)}<span class="navtx"><b>${esc(dogName(d))}</b></span>${svg('next')}</button></li>`).join('')}</ol>` : ''}
       ${canEditFamily() ? `<button type="button" class="linkbtn plus" data-adddog="1">${svg('plus')}${tl('Hund hinzufügen')}</button>` : ''}</div>`}
     ${meAdult()?.grp === 'helper' ? '' : moreAboutHtml()}`;
@@ -287,7 +287,7 @@ function invitesHtml() {
   const list = openInvites();
   if (!list.length) return '';
   const day = t => { const d = new Date(String(t || '').replace(' ', 'T')); return isNaN(d) ? '' : d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }); };
-  return `<div class="sec"><h4>${tl('Eingeladen')}<small>${tl('Noch nicht beigetreten')}</small></h4><ol class="card plist">${list.map(i => {
+  return `<div class="sec"><h4>${tl('Eingeladen')}</h4><ol class="card plist">${list.map(i => {
     const grp = i.group === 'helper' ? tl('Helfer:in') : tl('Erwachsene:r'), title = i.name || (i.role ? tl(i.role) : grp);
     const sub = [title !== grp ? grp : '', i.admin ? tl('Admin') : '', i.role && i.name ? tl(i.role) : '', i.until && day(i.until) ? tl('Zugang bis {date}', { date: day(i.until) }) : '',
       day(i.created) && tl('eingeladen am {date}', { date: day(i.created) }), day(i.expires) && tl('Link gilt bis {date}', { date: day(i.expires) })].filter(Boolean).join(' · ');
@@ -315,7 +315,7 @@ async function revokeInvite(id) {
 function moreAboutHtml() {
   const pr = store.profile;
   return `<details class="fold"><summary>${tl('Mehr über euch')}</summary>
-    <div class="field"><label for="expecting">${tl('Baby unterwegs? Errechneter Termin (optional)')}</label><input id="expecting" type="date" value="${esc(pr.expecting || '')}" min="${ymd(today0())}"></div>
+    <div class="field"><label for="expecting">${tl('Baby unterwegs? Errechneter Termin')} <small class="muted">${tl('freiwillig')}</small></label><input id="expecting" type="date" value="${esc(pr.expecting || '')}" min="${ymd(today0())}"></div>
     <div class="field"><label for="fedState">${tl('Bundesland (für eure Schulferien)')}</label><select id="fedState">${Object.entries(STATES).map(([c, n]) => `<option value="${c}"${(pr.state || 'DE-HH') === c ? ' selected' : ''}>${esc(n)}</option>`).join('')}</select></div>
     </details>`;
 }
@@ -324,7 +324,7 @@ function moreAboutHtml() {
 function addWhoView() {
   const opts = [['kid', 'baby', tl('Kind'), tl('Nur ein Eintrag, kein Zugang')], ['family', 'user', tl('Erwachsene:r'), tl('Einladen mit vollem Zugang zur Familie')],
     ['helper', 'heart', tl('Helfer:in'), tl('Einladen mit begrenztem Zugang, z. B. Großeltern oder Babysitter')]].filter(([g]) => isAdmin() || g === 'kid');
-  return `${head(tl('Person hinzufügen'))}<h2 class="big">${tl('Wen möchtest du hinzufügen?')}</h2>
+  return `${head(tl('Person hinzufügen'))}
     <div class="radiocards">${opts.map(([g, ic, t, sub]) => `<button type="button" class="radiocard" data-addwho="${g}"><span class="navic">${svg(ic)}</span><span class="navtx"><b>${t}</b><small>${sub}</small></span>${svg('next')}</button>`).join('')}</div>`;
 }
 function addPersonView() {
@@ -335,16 +335,16 @@ function addPersonView() {
   // photo and colour of children and dogs: admins (as on the person pages)
   const looks = kind => isAdmin() ? `<div class="looktop"><span class="photobox">${kind === 'dog' ? dogAv({ ...A, color: A.color || '#FFD166' }, 'xl') : avatarHtml({ name: A.name || '?', color: A.color || freeColor(), photo: A.photo }, 'xl')}<button type="button" class="cambtn" data-lookphoto="new|" aria-label="${tl('Foto hinzufügen')}">${svg('camera')}</button></span>
       <button type="button" class="linkbtn strong" data-lookphoto="new|">${A.photo ? tl('Foto ändern') : tl('Foto hinzufügen')} · ${tl('freiwillig')}</button></div>
-    <div class="field"><label>${tl('Farbe')}${kind === 'dog' ? '' : ` <small class="muted">${tl('Gilt für Listen, Filter und Kalender')}</small>`}</label>${colorPicker('new', A.color || (kind === 'dog' ? '#FFD166' : freeColor()))}</div>` : '';
+    <div class="field"><label>${tl('Farbe')}</label>${colorPicker('new', A.color || (kind === 'dog' ? '#FFD166' : freeColor()))}</div>` : '';
   if (A.grp === 'dog') {
-    return `${head(tl('Hund hinzufügen'))}<p class="muted text">${tl('Mit einem Hund im Wir zeigt Djuu bei Orten und Terminen, ob Hunde erlaubt sind.')}</p>
+    return `${head(tl('Hund hinzufügen'))}<p class="note">${tl('Mit einem Hund im Wir zeigt Djuu bei Orten und Terminen, ob Hunde erlaubt sind.')}</p>
       <div class="field"><label for="addName">${tl('Name')} <small class="muted">${tl('freiwillig')}</small></label><input id="addName" maxlength="30" value="${esc(A.name)}"></div>
       ${isAdmin() ? `<details class="fold" id="addMore"${A.more ? ' open' : ''}><summary>${tl('Mehr Angaben')}</summary>${looks('dog')}
         <p class="note">${tl('Das Foto sehen nur Mitglieder der Familie.')}</p></details>` : ''}
       <div class="stick"><button type="button" class="btn big primary" data-addsave="dog">${tl('Speichern')}</button></div>`;
   }
   if (A.grp === 'kid') {
-    return `${head(tl('Kind hinzufügen'))}<p class="muted text">${tl('Nur ein Eintrag für passende Vorschläge. Kinder haben keinen Zugang.')}</p>
+    return `${head(tl('Kind hinzufügen'))}<p class="note">${tl('Nur ein Eintrag für passende Vorschläge. Kinder haben keinen Zugang.')}</p>
       <div class="field"><label for="addName">${tl('Vorname oder Spitzname')}</label><input id="addName" maxlength="20" value="${esc(A.name)}"></div>
       ${birthHtml('new', A)}
       <details class="fold" id="addMore"${A.more ? ' open' : ''}><summary>${tl('Mehr Angaben')}</summary>
@@ -358,8 +358,8 @@ function addPersonView() {
   const helper = A.grp === 'helper', perms = A.perms || (A.perms = { ...DEFAULT_PERMS[A.grp] });
   const canInvite = signedIn() && isAdmin();
   return `${head(canInvite ? (helper ? tl('Helfer:in einladen') : tl('Erwachsene:n einladen')) : tl('Person hinzufügen'))}
-    <p class="muted text">${helper ? tl('Mit eingeschränktem Zugang, den du bestimmst.') : tl('Mit eigenem Zugang. Bearbeitet Einkauf, Besorgungen und Kalender mit.')}</p>
-    <div class="field"><label>${tl('Wer ist das?')} <small class="muted">${tl('Freiwillig')}</small></label>${roleSelect(helper ? ROLES_HELPER : ROLES_FAMILY, A.role, 'data-addrole', tl('Wer ist das?'))}</div>
+    <p class="note">${helper ? tl('Mit eingeschränktem Zugang, den du bestimmst.') : tl('Mit eigenem Zugang. Bearbeitet Einkauf, Besorgungen und Kalender mit.')}</p>
+    <div class="field"><label>${tl('Wer ist das?')} <small class="muted">${tl('freiwillig')}</small></label>${roleSelect(helper ? ROLES_HELPER : ROLES_FAMILY, A.role, 'data-addrole', tl('Wer ist das?'))}</div>
     ${canInvite ? `<div class="field"><label for="addName">${tl('Name')} <small class="muted">${tl('freiwillig')}</small></label><input id="addName" maxlength="30" value="${esc(A.name)}">
       <p class="note">${tl('Nur damit du die Einladung unter Personen wiederfindest. Beim Beitreten gibt die Person ihren Namen selbst an.')}</p></div>`
       : `<div class="field"><label for="addName">${tl('Name')}</label><input id="addName" maxlength="30" value="${esc(A.name)}"></div>`}
@@ -392,10 +392,10 @@ function personView(id) {
     <p class="note">${[invited && `${a.account ? tl('Eingeladen am') : tl('Eingetragen am')} ${invited}`, (admin || self) && emailOf(a.id), isFounder(a) && tl('Hat das Wir angelegt')].filter(Boolean).map(esc).join(' · ') || (a.admin ? tl('Admin dieses Wir') : '')}${self && a.account ? ` <button type="button" class="linkbtn" data-wir="emailchange">${tl('E-Mail ändern')}</button>` : ''}</p>
     ${!canEditName && a.phone ? `<p class="ptel"><a class="tel" href="tel:${esc(telOf(a.phone))}">${svg('phone')}${esc(a.phone)}</a></p>` : ''}
     ${canEditName ? `
-      <div class="field"><label for="pPhone">${tl('Telefon')} <small class="muted">${tl('Freiwillig')}</small></label><input id="pPhone" data-adult="${i}" data-k="phone" type="tel" inputmode="tel" autocomplete="${self ? 'tel' : 'off'}" maxlength="40" value="${esc(a.phone || '')}">
+      <div class="field"><label for="pPhone">${tl('Telefon')} <small class="muted">${tl('freiwillig')}</small></label><input id="pPhone" data-adult="${i}" data-k="phone" type="tel" inputmode="tel" autocomplete="${self ? 'tel' : 'off'}" maxlength="40" value="${esc(a.phone || '')}">
         <p class="note">${tl('Alle im Wir sehen die Nummer, auch Helfer:innen.')}</p></div>
-      <div class="field"><label>${tl('Rolle')} <small class="muted">${tl('Freiwillig')}</small></label>${roleSelect(a.grp === 'helper' ? ROLES_HELPER : self ? ROLES_ME : ROLES_FAMILY, a.role, 'data-prole', tl('Rolle'))}</div>
-      <div class="field"><label for="pWork">${tl('Arbeitszeiten')} <small class="muted">${tl('Freiwillig')}</small></label><input id="pWork" data-adult="${i}" data-k="work" maxlength="60" placeholder="${tl('z. B. Mo–Fr 8–16')}" value="${esc(a.work || '')}"></div>` : ''}
+      <div class="field"><label>${tl('Rolle')} <small class="muted">${tl('freiwillig')}</small></label>${roleSelect(a.grp === 'helper' ? ROLES_HELPER : self ? ROLES_ME : ROLES_FAMILY, a.role, 'data-prole', tl('Rolle'))}</div>
+      <div class="field"><label for="pWork">${tl('Arbeitszeiten')} <small class="muted">${tl('freiwillig')}</small></label><input id="pWork" data-adult="${i}" data-k="work" maxlength="60" placeholder="${tl('z. B. Mo–Fr 8–16')}" value="${esc(a.work || '')}"></div>` : ''}
     ${canEditAccess ? `<div class="sec"><h4>${tl('Zugang')}<small>${tl('Du bestimmst als Admin, was')} ${esc(a.name || tl('diese Person'))} ${tl('sieht')}</small></h4>${permsHtml}</div>`
       : `<details class="fold"><summary>${tl('Zugang')} <small class="muted">${esc(sum)}</small></summary>
         <p class="note">${a.admin ? tl('Admins sehen und bearbeiten alles.') : store.profile.adults.filter(x => x.admin).length > 1 ? tl('Nur die Admins können das ändern.') : tl('Nur der Admin kann das ändern.')}</p>${permsHtml}</details>`}
@@ -405,8 +405,7 @@ function personView(id) {
     ${admin && a.admin && !self ? `<p class="note">${tl('Admins sind gleichberechtigt. Niemand kann {name} entfernen oder die Admin-Rechte nehmen, nur {name} selbst kann sie abgeben.', { name: esc(a.name || tl('diese Person')) })}</p>` : ''}
     ${self && a.admin && signedIn() ? (otherAdmins ? toggleRow(`data-padmin="${id}"`, true, tl('Admin'), tl('Ausschalten gibt deine Admin-Rechte ab')) : '') + `<p class="note">${tl('Als Admin kann dich niemand entfernen oder dir die Admin-Rechte nehmen.')}${otherAdmins ? '' : ` ${tl('Abgeben geht, sobald es einen zweiten Admin gibt.')}`}</p>` : ''}
     ${signedIn() && a.account && !self && meAdult()?.grp === 'family' && !expired(meAdult()) ? `<button type="button" class="btn wide" data-syask="${id}">${svg('pin')}${tl('Wo bist du?')}</button><p class="note">${tl('{name} bekommt die Frage und entscheidet selbst, ob der Standort einmal geschickt wird. Er wird nach 24 Stunden gelöscht.', { name: esc(a.name || tl('Die Person')) })}</p>` : ''}
-    ${admin && !self && !a.admin ? `<button type="button" class="btn wide danger" data-premove="${id}">${tl('Person entfernen')}</button>` : ''}
-    ${canEditName ? `<div class="stick"><button type="button" class="btn big primary" data-looksave="1">${tl('Speichern')}</button></div>` : ''}`;
+    ${canEditName || (admin && !self && !a.admin) ? `<div class="stick">${canEditName ? `<button type="button" class="btn big primary" data-looksave="1">${tl('Speichern')}</button>` : ''}${admin && !self && !a.admin ? `<button type="button" class="btn ghost danger" data-premove="${id}">${tl('Person entfernen')}</button>` : ''}</div>` : ''}`;
 }
 function kidView(k) {
   const i = store.profile.kids.indexOf(k), m = members().find(x => x.id === k.id);
@@ -425,8 +424,7 @@ function kidView(k) {
     ${careKidHtml(k)}
     ${kidContactsHtml(k)}
     ${kidWishHtml(k)}
-    ${isAdmin() || meAdult()?.grp === 'family' ? `<button type="button" class="btn wide danger" data-kidremove="${k.id}">${tl('Eintrag entfernen')}</button>` : ''}
-    <div class="stick"><button type="button" class="btn big primary" data-looksave="1">${tl('Speichern')}</button></div>`;
+    <div class="stick"><button type="button" class="btn big primary" data-looksave="1">${tl('Speichern')}</button>${isAdmin() || meAdult()?.grp === 'family' ? `<button type="button" class="btn ghost danger" data-kidremove="${k.id}">${tl('Eintrag entfernen')}</button>` : ''}</div>`;
 }
 
 function dogView() {
@@ -436,8 +434,7 @@ function dogView() {
   return `${head(tl('{name} bearbeiten', { name: esc(dogName(d)) }), `${tl('Hund')} · ${tl('nur ein Eintrag, kein Zugang')}`)}
     ${looksTop(d, 'dog', edit ? `<div class="field"><label for="dName">${tl('Name')} <small class="muted">${tl('freiwillig')}</small></label><input id="dName" data-dogname="${i}" maxlength="30" value="${esc(d.name)}"></div>` : '')}
     <p class="note">${tl('Mit einem Hund im Wir zeigt Djuu bei Orten und Terminen, ob Hunde erlaubt sind, und im Filter „Mit Hund“.')}</p>
-    ${edit ? `<button type="button" class="btn wide danger" data-dogdel="${d.id}">${tl('Eintrag entfernen')}</button>
-      <div class="stick"><button type="button" class="btn big primary" data-looksave="1">${tl('Speichern')}</button></div>` : ''}`;
+    ${edit ? `<div class="stick"><button type="button" class="btn big primary" data-looksave="1">${tl('Speichern')}</button><button type="button" class="btn ghost danger" data-dogdel="${d.id}">${tl('Eintrag entfernen')}</button></div>` : ''}`;
 }
 
 // ---------- Meine Orte ----------
@@ -467,10 +464,10 @@ function placeEditView() {
   return `${head(P.id ? tl('Ort bearbeiten') : tl('Ort hinzufügen'))}
     <div class="field"><label>${tl('Wie heißt der Ort?')}</label>${chipRow(PLACE_NAMES, PLACE_NAMES.find(n => n === P.name) || '', 'data-pname')}
       <input id="plName" maxlength="40" value="${esc(P.name)}" aria-label="${tl('Name des Orts')}" placeholder="${tl('z. B. Kita Mia')}"></div>
-    <div class="field"><label>${tl('Symbol')} <small class="muted">${tl('So siehst du den Ort auf der Karte')}</small></label><div class="colors" role="radiogroup">${PLACE_SYMS.map(([k, l]) => `<button type="button" role="radio" aria-checked="${placeSym(P) === k}" class="symbtn${placeSym(P) === k ? ' on' : ''}" data-plsym="${k}" aria-label="${esc(l)}" title="${esc(l)}">${svg(k)}</button>`).join('')}</div></div>
+    <div class="field"><label>${tl('Symbol')}</label><div class="colors" role="radiogroup">${PLACE_SYMS.map(([k, l]) => `<button type="button" role="radio" aria-checked="${placeSym(P) === k}" class="symbtn${placeSym(P) === k ? ' on' : ''}" data-plsym="${k}" aria-label="${esc(l)}" title="${esc(l)}">${svg(k)}</button>`).join('')}</div></div>
     <div class="field"><label for="plPlz">${tl('Postleitzahl')}</label><input id="plPlz" inputmode="numeric" maxlength="5" value="${esc(P.plz)}" placeholder="20253">
       <p class="note">${tl('Nur die Postleitzahl ist nötig.')}${P.plz && plzName(P.plz) ? ` ${esc(plzName(P.plz))}.` : ''}</p></div>
-    ${P.showAddr || P.address ? `<div class="field"><label for="plAddr">${tl('Genaue Adresse (freiwillig)')}</label><input id="plAddr" maxlength="120" value="${esc(P.address)}" autocomplete="street-address"></div>`
+    ${P.showAddr || P.address ? `<div class="field"><label for="plAddr">${tl('Genaue Adresse')} <small class="muted">${tl('freiwillig')}</small></label><input id="plAddr" maxlength="120" value="${esc(P.address)}" autocomplete="street-address"></div>`
       : `<button type="button" class="linkbtn" data-plshowaddr="1">${tl('Genaue Adresse (freiwillig)')}</button>`}
     <button type="button" class="linkbtn plus" data-plgps="1">${svg('locate')}${tl('Aktuellen Standort verwenden')}</button>
     ${P.point ? `<div class="field"><label>${tl('Punkt auf der Karte')}</label><div class="minimap" id="plMap" aria-label="${tl('Punkt auf der Karte')}"></div>
@@ -480,7 +477,7 @@ function placeEditView() {
     <div class="field"><label for="plShare">${tl('Wer sieht diesen Ort?')}</label><select id="plShare" data-plshare="1">${[['me', tl('Nur ich')], ['family', tl('Die Familie')], ['all', tl('Alle im Wir, auch Helfer:innen')]].map(([v, l]) => `<option value="${v}"${(P.shared ? (P.helpers ? 'all' : 'family') : 'me') === v ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <p class="note">${!signedIn() ? tl('Wirkt, sobald ihr ein gemeinsames Konto habt') : P.shared && P.helpers ? tl('Gut für Kita oder Zuhause, z. B. für Babysitter:in oder Großeltern.') : P.shared ? (others.length ? `${others.map(esc).join(tl(' und '))} ${tl('sehen diesen Ort')}` : tl('Alle aus der Familie sehen diesen Ort')) : tl('Nur du siehst diesen Ort.')}</p></div>
     ${toggleRow('data-pldef="1"', P.def, tl('Standard für Suchen'), tl('Für „Umkreis“ bei den Terminen'))}
-    <div class="stick"><button type="button" class="btn big primary" data-plsave="1">${tl('Speichern')}</button>${P.id ? `<button type="button" class="btn ghost" data-pldel="1">${tl('Löschen')}</button>` : ''}</div>${(setTimeout(mountPlaceMap), '')}`;
+    <div class="stick"><button type="button" class="btn big primary" data-plsave="1">${tl('Speichern')}</button>${P.id ? `<button type="button" class="btn ghost danger" data-pldel="1">${tl('Löschen')}</button>` : ''}</div>${(setTimeout(mountPlaceMap), '')}`;
 }
 // the small map in the place form: tap or drag the point (no address lookup, nothing leaves the phone until saved)
 let plMap = null;
@@ -520,7 +517,7 @@ function savePlace() {
 function fitView() {
   const D = W.fitDraft || (W.fitDraft = { tags: new Set(store.fit?.tags || []), ok: !!store.fit?.at });
   return `${head(tl('Was passt zu euch?'), tl('Freiwillig'))}
-    <p class="text">${tl('Wähle, was auf euch zutrifft, dann zeigen wir passende Termine und Gruppen. Das sieht niemand sonst und ist nie Pflicht.')}</p>
+    <p class="note">${tl('Wähle, was auf euch zutrifft, dann zeigen wir passende Termine und Gruppen. Das sieht niemand sonst und ist nie Pflicht.')}</p>
     <div class="fgrid">${FIT_TAGS.map(t => `<button type="button" class="chip${D.tags.has(t) ? ' on' : ''}" data-fit="${esc(t)}" aria-pressed="${D.tags.has(t)}">${D.tags.has(t) ? svg('check') : ''}${esc(t)}</button>`).join('')}</div>
     ${hint(`${svg('lock')} ${tl('Du kannst das jederzeit ändern oder ganz leer lassen. Wir nutzen es nur für Vorschläge.')}`)}
     ${D.tags.size ? `<label class="consent"><input type="checkbox" id="fitOk"${D.ok ? ' checked' : ''}> <span>${tl('Ich bin einverstanden, dass Djuu diese Angaben auf diesem Gerät speichert, um passende Vorschläge zu zeigen. Sie werden nicht mit der Familie oder dem Server geteilt.')} <a href="legal.html#datenschutz" target="_blank" rel="noopener">${tl('Datenschutz')}</a></span></label>` : ''}
@@ -532,7 +529,7 @@ function fitView() {
 const SAVED_SORTS = { orte: [['neu', tl('Neueste')], ['art', tl('Kategorie')], ['nah', tl('Entfernung')]], termine: [['datum', tl('Datum')], ['art', tl('Thema')]] };
 // distances count from my position when I am in or around Hamburg, else from the standard Meine Ort; without both there are none
 function savedFrom() {
-  if (state.me && NEAR_HH.contains(state.me)) return { pt: state.me, name: '' };
+  if (meHere()) return { pt: state.me, name: '' };
   const h = homeOf(); return h ? { pt: [h.lat, h.lon], name: h.name } : null;
 }
 function gemerktView() {
@@ -590,25 +587,25 @@ const placeKind = p => CAT_LABEL[p.cat] || '';
 // "Ich & Einstellungen" (the gear in the Wir head): what is only mine, apart from the family's page. Guests get it too.
 function settingsView() {
   return `${head(tl('Ich & Einstellungen'))}<div class="card navlist">
-    ${navRow('account', 'user', tl('Konto'), hasToken() ? tl('E-Mail, Passwort, Abmelden') : tl('Anmelden oder registrieren'))}
-    ${signedIn() ? navRow('push', 'phone', tl('Mitteilungen aufs Handy'), tl('Kalender, Abholen, Listen')) : ''}
-    ${navRow('bell', 'bell', tl('Neuigkeiten in der App'), tl('Was an der Glocke erscheint'))}</div>
+    ${navRow('account', 'user', tl('Konto'), hasToken() ? '' : tl('Anmelden oder Konto erstellen'))}
+    ${signedIn() ? navRow('push', 'phone', tl('Mitteilungen aufs Handy'), '') : ''}
+    ${navRow('bell', 'bell', tl('Neuigkeiten in der App'), '')}</div>
     <div class="card navlist">
     ${navRow('mapset', 'map', tl('Karte'), esc(mapStyle().label))}
     ${navRow('lang', 'globe', tl('Sprache'), esc(LANGS[LANG]))}
-    ${signedIn() && perm('cal') !== 'none' ? navRow('calsub', 'cal', tl('Familienkalender abonnieren'), tl('In der Kalender-App deines Handys')) : ''}
-    ${hasToken() && typeof WIR_PAGES.mycontrib === 'function' ? navRow('mycontrib', 'edit', tl('Meine Beiträge'), tl('Was du zu Orten geschickt hast')) : ''}
-    ${navRow('about', 'info', tl('Über Djuu'), tl('Feedback, Rechtliches, Version'))}</div>`;
+    ${signedIn() && perm('cal') !== 'none' ? navRow('calsub', 'cal', tl('Familienkalender abonnieren'), '') : ''}
+    ${hasToken() && typeof WIR_PAGES.mycontrib === 'function' ? navRow('mycontrib', 'edit', tl('Meine Beiträge'), '') : ''}
+    ${navRow('about', 'info', tl('Über Djuu'), '')}</div>`;
 }
 // Ich & Einstellungen › Neuigkeiten in der App: one switch per topic (only for me, kept in my account), all on or all off
 const NEWS_DESC = () => ({ cal: tl('Neue Einträge im Kalender und Geburtstage eine Woche vorher'), shop: tl('Wenn jemand etwas auf die Einkaufsliste setzt'), errands: tl('Wenn jemand eine Besorgung plant'), saved: tl('Wenn jemand einen Termin merkt'), wir: tl('Wenn jemand eurem Wir beitritt'), tipp: tl('Zwei Wochen vor den Schulferien') });
 function bellView() {
   const topics = NEWS_TOPICS(), off = store.newsOff || [], allOn = topics.every(k => !off.includes(k)), allOff = topics.every(k => off.includes(k));
-  return `${head(tl('Neuigkeiten in der App'))}<p class="text">${tl('Neuigkeiten findest du über die Glocke auf der Karte. Hier wählst du, worüber Djuu dich informiert. Das gilt nur für dich.')}</p>
+  return `${head(tl('Neuigkeiten in der App'))}<p class="note">${tl('Neuigkeiten findest du über die Glocke auf der Karte. Hier wählst du, worüber Djuu dich informiert. Das gilt nur für dich.')}</p>
     <div class="twobtns"><button type="button" class="btn" data-newsall="on"${allOn ? ' disabled' : ''}>${svg('check')}${tl('Alle aktivieren')}</button><button type="button" class="btn" data-newsall="off"${allOff ? ' disabled' : ''}>${svg('close')}${tl('Alle deaktivieren')}</button></div>
     <div class="card navlist">${topics.map(k => { const [l, ic, c] = NEWS_AREAS[k], on = !off.includes(k);
       return `<label class="navrow switchrow"><span class="newsic" style="--c:${c}">${svg(ic)}</span><span class="navtx"><b>${l}</b><small>${NEWS_DESC()[k]}</small></span>
-        <span class="tglr"><small class="${on ? '' : 'off'}">${on ? tl('Ein') : tl('Aus')}</small><span class="tglbox"><input type="checkbox" role="switch" data-newstopic="${k}" aria-label="${esc(l)}"${on ? ' checked' : ''}></span></span></label>`; }).join('')}</div>
+        <span class="tglr"><span class="tglbox"><input type="checkbox" role="switch" data-newstopic="${k}" aria-label="${esc(l)}"${on ? ' checked' : ''}></span></span></label>`; }).join('')}</div>
     <p class="note">${tl('Ausgeschaltete Themen erscheinen weder in der Liste noch als Zahl an der Glocke. Mitteilungen aufs Handy stellst du unter Ich & Einstellungen › Mitteilungen aufs Handy ein.')}</p>`;
 }
 const mapSetView = () => `${head(tl('Karte'), tl('Standardansicht'))}<div class="stylegrid">${MAP_STYLES.map(m => m.sec ? `<p class="stylesec">${esc(m.sec)}</p>` : `<button type="button" class="stylecard${mapStyle().id === m.id ? ' on' : ''}" data-mapstyle="${m.id}"><img src="icons/maps/${m.id}.jpg" alt="" loading="lazy" width="150" height="100"><span>${esc(m.label)}</span></button>`).join('')}</div>
@@ -632,7 +629,7 @@ function listView_(kind) {
   if (p === 'none') return `${head(title)}<div class="empty"><b>${tl('Diese Liste ist für dich nicht freigegeben.')}</b>${tl('Der Admin eures Wir kann sie für dich freigeben.')}</div>`;
   const wishNote = kind === 'errands' && typeof wishCan === 'function' && wishCan()
     ? `<p class="note">${tl('Geschenkwünsche gehören in eine Wunschliste.')} <button type="button" class="linkbtn strong" data-wishnew="|xmas">${tl('Wunschliste anlegen')}</button></p>` : '';
-  return `${head(title)}${typeof typeLine === 'function' ? typeLine(kind) : ''}${p === 'view' ? `<p class="typeline"><b>${tl('Nur ansehen')}</b></p>` : ''}${reloginHint()}<div class="${p === 'view' ? 'readonly' : ''}">${kind === 'shop' ? shopHtml() : errandHtml()}</div>${wishNote}${kind === 'shop' && typeof listFootHtml === 'function' && listsSee() ? listFootHtml('') : ''}`;
+  return `${head(title)}${p === 'view' ? `<p class="typeline"><b>${tl('Nur ansehen')}</b></p>` : ''}${reloginHint()}<div class="${p === 'view' ? 'readonly' : ''}">${kind === 'shop' ? shopHtml() : errandHtml()}</div>${wishNote}`;
 }
 
 // ---------- Welcome (first start only) ----------
@@ -738,7 +735,7 @@ function careListView() {
   if (!careSee()) return `${head(tl('Notfall-Infos'))}<div class="empty"><b>${tl('Die Notfall-Infos sind für dich nicht freigegeben.')}</b></div>`;
   const list = (store.kidCare || []).filter(c => kidById(c.kid));
   return `${head(tl('Notfall-Infos'), tl('Allergien, Medikamente, Kontakte'))}
-    ${list.length ? list.map(c => careCard(c, true) + (careEditOk() ? `<p><button type="button" class="linkbtn" data-careedit="${esc(c.kid)}">${svg('edit')}${tl('Bearbeiten')}</button></p>` : '')).join('') : `<div class="empty"><b>${tl('Noch nichts eingetragen.')}</b></div>`}
+    ${list.length ? list.map(c => careCard(c, true) + (careEditOk() ? `<p><button type="button" class="linkbtn plus" data-careedit="${esc(c.kid)}">${svg('edit')}${tl('Bearbeiten')}</button></p>` : '')).join('') : `<div class="empty"><b>${tl('Noch nichts eingetragen.')}</b></div>`}
     <p class="note">${tl('Im Notfall immer zuerst 112 anrufen.')}</p>`;
 }
 function careEditView() {
@@ -750,7 +747,7 @@ function careEditView() {
   const by = c?.consentBy && adultById(c.consentBy)?.name, at = c?.consentAt ? new Date(String(c.consentAt).replace(' ', 'T')).toLocaleDateString(LOCALE, { day: 'numeric', month: 'long', year: 'numeric' }) : '';
   const area = (id, label, key, max, ph) => `<div class="field"><label for="${id}">${label} <small class="muted">${tl('freiwillig')}</small></label><textarea id="${id}" data-caref="${key}" maxlength="${max}" rows="2" placeholder="${esc(ph)}">${esc(D[key])}</textarea></div>`;
   return `${head(tl('Notfall-Infos für {name}', { name: esc(k.name || tl('Kind')) }))}
-    <p class="text">${tl('Damit Babysitter, Großeltern und andere Helfer:innen im Notfall Bescheid wissen. Wer es sieht, bestimmt der Admin unter Personen bei „Notfall-Infos“, solange der Zugang der Person läuft.')}</p>
+    <p class="note">${tl('Damit Babysitter, Großeltern und andere Helfer:innen im Notfall Bescheid wissen. Wer es sieht, bestimmt der Admin unter Personen bei „Notfall-Infos“, solange der Zugang der Person läuft.')}</p>
     ${area('careAll', tl('Allergien'), 'allergies', 300, tl('z. B. Erdnüsse'))}
     ${area('careMeds', tl('Medikamente'), 'meds', 300, tl('z. B. Notfallspray, im Rucksack'))}
     ${area('careDoc', tl('Kinderarzt oder Kinderärztin'), 'doctor', 200, tl('Name und Telefon'))}
@@ -763,7 +760,7 @@ function careEditView() {
     ${area('careNotes', tl('Hinweise'), 'notes', 500, tl('z. B. Mittagsschlaf, Einschlafritual'))}
     <label class="consent"><input type="checkbox" id="careOk"> <span>${esc(CARE_CONSENT(k.name || tl('Kind')))} <a href="legal.html#datenschutz" target="_blank" rel="noopener">${tl('Datenschutz')}</a></span></label>
     ${c ? `<p class="note">${by ? tl('Zuletzt gespeichert am {date} von {name}.', { date: at, name: by }) : tl('Zuletzt gespeichert am {date}.', { date: at })}</p>` : ''}
-    <div class="stick"><button type="button" class="btn big primary" data-caresave="1"${W.busy ? ' disabled' : ''}>${tl('Speichern')}</button>${c ? `<button type="button" class="btn ghost" data-caredel="${esc(c.id)}">${tl('Löschen')}</button>` : ''}</div>`;
+    <div class="stick"><button type="button" class="btn big primary" data-caresave="1"${W.busy ? ' disabled' : ''}>${tl('Speichern')}</button>${c ? `<button type="button" class="btn ghost danger" data-caredel="${esc(c.id)}">${tl('Löschen')}</button>` : ''}</div>`;
 }
 // what is typed stays when a contact row is added or removed
 function careRead() {
@@ -1020,7 +1017,7 @@ function contactEditView() {
     ${f('ctAddr', 'address', tl('Adresse'), 160)}
     <div class="field"><label for="ctNote">${tl('Hinweise')} <small class="muted">${tl('freiwillig')}</small></label><textarea id="ctNote" data-ctf="note" maxlength="300" rows="2" placeholder="${tl('z. B. Öffnungszeiten, Türcode')}">${esc(D.note || '')}</textarea></div>
     <p class="note">${tl('Alle im Wir sehen diesen Kontakt, auch Helfer:innen.')}</p>
-    <div class="stick"><button type="button" class="btn big primary" data-ctsave="1">${tl('Speichern')}</button>${D.id ? `<button type="button" class="btn ghost" data-ctdel="${esc(D.id)}">${tl('Löschen')}</button>` : ''}</div>`;
+    <div class="stick"><button type="button" class="btn big primary" data-ctsave="1">${tl('Speichern')}</button>${D.id ? `<button type="button" class="btn ghost danger" data-ctdel="${esc(D.id)}">${tl('Löschen')}</button>` : ''}</div>`;
 }
 function ctRead() { const D = W.ct; if (!D) return; for (const el of document.querySelectorAll('[data-ctf]')) D[el.dataset.ctf] = el.value; }
 function ctSave() {
@@ -1043,7 +1040,7 @@ function kidWishHtml(k) {
   const ls = (store.lists || []).filter(l => l.kind === 'wish' && l.kid === k.id && !l.archived), can = typeof wishCan === 'function' && wishCan() && !k.remote;
   if (!ls.length && !can) return '';
   const occ = today0().getMonth() >= 10 ? 'xmas' : 'birthday';
-  return `<div class="sec"><h4>${tl('Wunschlisten')}<small>${esc(LIST_LINES().wish)}</small></h4>
+  return `<div class="sec"><h4>${tl('Wunschlisten')}</h4>
     ${ls.length ? `<ol class="card plist">${ls.map(l => `<li><button type="button" class="prow" data-listopen="${esc(l.id)}"><span class="navic">${svg('gift')}</span><span class="navtx"><b>${esc(l.name)}</b><small>${esc(listSub(l))}</small></span>${svg('next')}</button></li>`).join('')}</ol>` : ''}
     ${can ? `<button type="button" class="linkbtn plus" data-wishnew="${esc(k.id)}|${occ}">${svg('plus')}${tl('Wunschliste anlegen')}</button>` : ''}</div>`;
 }
@@ -1161,11 +1158,11 @@ function pushView() {
   if (ok && !st) loadPushState();
   const on = k => !!st?.on && st.topics.includes(k);
   return `${head(tl('Mitteilungen aufs Handy'))}
-    <p class="text">${tl('Djuu kann dir eine kurze Mitteilung aufs Handy schicken. Alles ist aus, bis du es einschaltest, und gilt nur für dieses Gerät.')}</p>
+    <p class="note">${tl('Djuu kann dir eine kurze Mitteilung aufs Handy schicken. Alles ist aus, bis du es einschaltest, und gilt nur für dieses Gerät.')}</p>
     ${!ok ? `<p class="hintbox">${typeof pushUnsupportedText === 'function' ? pushUnsupportedText(true) : tl('Dieser Browser kann keine Mitteilungen anzeigen.')}</p>`
       : !st ? `<p class="muted text">${tl('Einen Moment …')}</p>`
       : `<div class="card navlist">${PUSH_TOPICS().map(([k, l, s]) => `<label class="navrow switchrow"><span class="navtx"><b>${l}</b><small>${s}</small></span>
-        <span class="tglr"><small class="${on(k) ? '' : 'off'}">${on(k) ? tl('Ein') : tl('Aus')}</small><span class="tglbox"><input type="checkbox" role="switch" data-pushtopic="${k}" aria-label="${esc(l)}"${on(k) ? ' checked' : ''}${W.busy ? ' disabled' : ''}></span></span></label>`).join('')}</div>`}
+        <span class="tglr"><span class="tglbox"><input type="checkbox" role="switch" data-pushtopic="${k}" aria-label="${esc(l)}"${on(k) ? ' checked' : ''}${W.busy ? ' disabled' : ''}></span></span></label>`).join('')}</div>`}
     ${ok ? `<p class="note">${tl('Beim ersten Einschalten fragt dein Browser, ob Djuu Mitteilungen schicken darf. Ausschalten geht jederzeit hier.')}</p>` : ''}`;
 }
 async function setPushTopic(k, wanted) {
@@ -1501,15 +1498,14 @@ const pendingEmail = () => { try { return localStorage.getItem('djuu.pendingEmai
 function guestHub() {
   return `<div class="wirhead guest"><span class="av lg ghost">${svg('user')}</span><h2>${tl('Wir')}</h2></div>
     <div class="card hero"><h4>${tl('Konto erstellen')}</h4><p class="text">${tl('Mit E-Mail und Passwort bleiben deine Infos auf allen Geräten und du kannst deine Familie verbinden.')}</p>
-      <button type="button" class="btn big primary" data-wir="register">${tl('Registrieren')}</button>
-      <button type="button" class="btn big" data-wir="login">${tl('Ich habe schon ein Konto')}</button>
+      <button type="button" class="btn big primary" data-wir="register">${tl('Konto erstellen')}</button>
+      <button type="button" class="btn big" data-wir="login">${tl('Anmelden')}</button>
       <button type="button" class="linkbtn plus center" data-wir="guest">${tl('Als Gast weiter')}</button></div>
-    <div class="card"><h4 class="cardtitle">${tl('Deine Familie')}</h4><p class="note">${tl('Nach der Anmeldung kannst du Partner:in, Großeltern und andere verbinden und Einkauf und Termine teilen.')}</p></div>
     <div class="card navlist">
-      <button type="button" class="navrow" data-lock="people"><span class="navic">${svg('user')}</span><span class="navtx"><b>${tl('Personen')}</b><small>${tl('Personen, Orte, Vorschläge')}</small></span>${svg('next')}</button>
-      ${navRow('settings', 'gear', tl('Einstellungen'), tl('Karte, Sprache'))}
-      ${navRow('login', 'card', tl('Konto'), tl('Anmelden oder registrieren'))}
-      ${navRow('about', 'info', tl('Über Djuu'), tl('Feedback, Rechtliches, Version'))}</div>`;
+      <button type="button" class="navrow" data-lock="people"><span class="navic">${svg('user')}</span><span class="navtx"><b>${tl('Personen')}</b></span>${svg('next')}</button>
+      ${navRow('settings', 'gear', tl('Einstellungen'), '')}
+      ${navRow('login', 'card', tl('Konto'), tl('Anmelden oder Konto erstellen'))}
+      ${navRow('about', 'info', tl('Über Djuu'), '')}</div>`;
 }
 function guestInfoView() {
   const ok = [[tl('Karte, Suche und Termine'), tl('Alle Orte, Kurse und Filter')], [tl('Details und Anmeldung'), tl('Öffnungszeiten, Infos, Kontakt')]];
@@ -1527,7 +1523,7 @@ function registerView() {
   return `${head(tl('Konto erstellen'), tl('Kostenlos · dauert eine Minute'))}
     <form id="regForm" novalidate>${emailField('regEmail', W.email || '')}${pwField('regPw', tl('Passwort'), 'new-password')}<p class="note">${tl('8 bis 64 Zeichen.')}</p>
       ${consentBox('regOk')}${errHtml()}
-      <button type="submit" class="btn big primary wide"${W.busy ? ' disabled' : ''}>${tl('Registrieren')}</button></form>
+      <button type="submit" class="btn big primary wide"${W.busy ? ' disabled' : ''}>${tl('Konto erstellen')}</button></form>
     <p class="note center">${tl('Schon ein Konto?')} <button type="button" class="linkbtn strong" data-wir="login">${tl('Anmelden')}</button></p>
     ${hint(tl('Mehr brauchen wir nicht. Name, Kinder und Orte trägst du später selbst und freiwillig ein.'))}`;
 }
@@ -1539,9 +1535,9 @@ function verifyView() {
     ${noticeHtml()}${errHtml()}
     ${app ? `<a class="btn big primary wide" href="${app}">${svg('mail')}${tl('E-Mail-App öffnen')}</a>` : ''}
     <button type="button" class="btn big wide" id="resendBtn" data-resend="1"${left ? ' disabled' : ''}>${tl('Link erneut senden')}</button>
-    <p class="note center" id="resendNote">${left ? tl('Du kannst in {n} Sekunden einen neuen Link anfordern.', { n: left }) : tl('Kein Link angekommen? Fordere einen neuen an.')}</p>
+    <p class="note keep center" id="resendNote">${left ? tl('Du kannst in {n} Sekunden einen neuen Link anfordern.', { n: left }) : tl('Kein Link angekommen? Fordere einen neuen an.')}</p>
     <p class="center"><button type="button" class="linkbtn strong" data-wir="register">${tl('Falsche Adresse? E-Mail ändern')}</button></p>
-    ${W.pw ? `<p class="note center">${tl('Sobald du bestätigt hast, geht es hier automatisch weiter.')}</p>` : `<p class="center"><button type="button" class="linkbtn strong" data-wir="login">${tl('Schon bestätigt? Anmelden')}</button></p>`}`;
+    ${W.pw ? `<p class="note keep center">${tl('Sobald du bestätigt hast, geht es hier automatisch weiter.')}</p>` : `<p class="center"><button type="button" class="linkbtn strong" data-wir="login">${tl('Schon bestätigt? Anmelden')}</button></p>`}`;
 }
 function loginView() {
   const O = W.otherUser;
@@ -1600,7 +1596,7 @@ function joinView() {
   return `${peopleDots(I?.people)}<h2 class="big">${I?.inviter ? tl('Du trittst dem Wir von {name} bei', { name: esc(I.inviter) }) : tl('Du trittst dem Wir bei')}</h2>
     <p class="muted text">${I?.admin ? `${tl('Du wirst Admin, mit den gleichen Rechten wie die anderen Admins.')} ` : ''}${tl('Wie sollen wir dich nennen?')}</p>
     <form id="joinForm" novalidate><div class="field"><label for="joinName">${tl('Vorname oder Spitzname')}</label><input id="joinName" maxlength="30" autocomplete="given-name" required value="${esc(W.joinName || '')}"></div>
-      <div class="field"><label>${tl('Deine Rolle')} <small class="muted">${tl('Freiwillig')}</small></label>${roleSelect(ROLES_JOIN, W.joinRole, 'data-joinrole', tl('Deine Rolle'))}</div>${errHtml()}
+      <div class="field"><label>${tl('Deine Rolle')} <small class="muted">${tl('freiwillig')}</small></label>${roleSelect(ROLES_JOIN, W.joinRole, 'data-joinrole', tl('Deine Rolle'))}</div>${errHtml()}
       <div class="stick"><button type="submit" class="btn big primary"${W.busy ? ' disabled' : ''}>${tl('Beitreten')}</button></div></form>`;
 }
 function accountSignedIn() {

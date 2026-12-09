@@ -237,8 +237,9 @@ function shopHtml() {
     ${done.length ? `<h4 class="shcat">${tl('Im Wagen (')}${done.length})</h4><ol class="shlist">${done.map(row).join('')}</ol>` : ''}
     ${later.length ? `<details class="fold"><summary>${tl('Nächstes Mal (')}${later.length})</summary><ol class="shlist">${later.map(i => `<li class="shrow"><span class="shname">${i.qty ? `<b>${esc(i.qty)}</b> ` : ''}${esc(i.name)}${byLine(i.by)}</span><button type="button" class="chip" data-shnow="${i.id}">${tl('Jetzt')}</button></li>`).join('')}</ol>
       <p class="note">${tl('Kommt nach „Einkauf fertig“ automatisch wieder auf die Liste.')}</p></details>` : ''}
-    ${s.items.length ? `<div class="sticky-bar"><button type="button" class="btn" data-shclear="1">${tl('Liste leeren')}</button><button type="button" class="btn big primary" data-shfinish="1"${done.length ? '' : ' disabled'}>${tl('Einkauf fertig')}</button></div>` : ''}
-    <p class="note">${store.shop.trips >= 2 ? tl('Die Reihenfolge der Gänge lernt Djuu aus euren letzten Einkäufen.') : tl('Sortiert wie in den meisten Supermärkten. Nach zwei Einkäufen passt Djuu die Reihenfolge an euren Laden an.')}</p>`;
+    <p class="note">${store.shop.trips >= 2 ? tl('Die Reihenfolge der Gänge lernt Djuu aus euren letzten Einkäufen.') : tl('Sortiert wie in den meisten Supermärkten. Nach zwei Einkäufen passt Djuu die Reihenfolge an euren Laden an.')}</p>
+    ${typeof listFootHtml === 'function' && listsSee() ? listFootHtml(SH.list || '') : ''}
+    ${s.items.length ? `<div class="sticky-bar"><button type="button" class="btn" data-shclear="1">${tl('Liste leeren')}</button><button type="button" class="btn big primary" data-shfinish="1"${done.length ? '' : ' disabled'}>${tl('Einkauf fertig')}</button></div>` : ''}`;
 }
 
 // ---------- Errands (Besorgungen): clothes, furniture, presents ----------
@@ -282,9 +283,9 @@ function errandHtml() {
       ${e.state !== 'gekauft' ? `<div class="erstates">${ERRAND_STATES.slice(0, 2).map(([id, l]) => `<button type="button" class="chip${e.state === id ? ' on' : ''}" data-erstate="${e.id}|${id}">${l}</button>`).join('')}</div>` : ''}
       ${SH.editing === e.id ? `<div class="eredit">
         <input data-erf="${e.id}|title" value="${esc(e.title)}" maxlength="80" aria-label="${tl('Was')}">
-        <input data-erf="${e.id}|link" value="${esc(e.link)}" placeholder="${tl('Link (optional)')}" inputmode="url" aria-label="${tl('Link')}">
+        <input data-erf="${e.id}|link" value="${esc(e.link)}" placeholder="${tl('Link (freiwillig)')}" inputmode="url" aria-label="${tl('Link')}">
         <select data-erf="${e.id}|for" aria-label="${tl('Für wen')}"><option value="">${tl('Für alle')}</option>${ms.map(x => `<option value="${x.id}"${e.for === x.id ? ' selected' : ''}>${tl('Für')} ${esc(x.name)}</option>`).join('')}</select>
-        <input data-erf="${e.id}|price" value="${esc(e.price)}" placeholder="${tl('Preis (optional)')}" maxlength="20" aria-label="${tl('Preis')}">
+        <input data-erf="${e.id}|price" value="${esc(e.price)}" placeholder="${tl('Preis (freiwillig)')}" maxlength="20" aria-label="${tl('Preis')}">
         <input data-erf="${e.id}|note" value="${esc(e.note)}" placeholder="${tl('Notiz, z. B. Farbe, Laden')}" maxlength="140" aria-label="${tl('Notiz')}">
         <div class="fgrid"><button type="button" class="chip on" data-eredit="${e.id}">${tl('Fertig')}</button><button type="button" class="chip" data-erdel="${e.id}">${tl('Löschen')}</button></div></div>` : ''}</li>`;
   };
