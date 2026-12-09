@@ -838,6 +838,8 @@ window.DJUU_I18N.en = {
   'ab {date}': 'from {date}',
   '{name} zuklappen': 'Collapse {name}',
   '{name} in Suchen ändern': 'Change {name} in Search',
+  'Spielen & Sport': 'Play & sports', 'Essen': 'Food', 'Natur & Ausflug': 'Nature & outings', 'Gesundheit': 'Health', 'WC & Wickeln': 'Toilets & changing', 'Läden & Mobilität': 'Shops & transport', 'Familie & Lernen': 'Family & learning', 'Bücherhallen & Bücherschränke': 'Libraries & book exchanges', 'jedes Alter': 'any age',
+  'Tag wählen': 'Choose a day', '{km} um dich': '{km} around you', '{km} um {place}': '{km} around {place}', 'An diesem Tag ist nichts dabei.': 'Nothing on this day.', 'nächstes Mal {date}': 'next on {date}', 'Für wen und wo': 'For whom and where', 'Nichts ausgeblendet. Über „Mehr“ auf der Seite eines Termins kannst du Reihen, Anbieter oder Themen ausblenden.': 'Nothing hidden. Under “More” on an event’s page you can hide series, providers or topics.',
   'Zuhause, Kita, Arbeit': 'Home, daycare, work',
   '1 Ort zeigen': 'Show 1 place', '1 Termin': '1 event', 'Einmalige Termine': 'One-time events', 'Wiederkehrende Termine': 'Recurring events', 'Zeichnen': 'Draw', 'Übernehmen': 'Apply', 'Weitere': 'More', 'Foto ausgewählt': 'Photo chosen', 'Was stimmt nicht?': 'What’s wrong?', 'Baby unterwegs? Errechneter Termin': 'Baby on the way? Due date', 'Genaue Adresse': 'Exact address', 'Link (freiwillig)': 'Link (optional)', 'Preis (freiwillig)': 'Price (optional)', 'Anmelden oder Konto erstellen': 'Sign in or create an account', 'Kategorien': 'Categories', 'Neueste': 'Newest', 'Entfernung': 'Distance', 'Sortieren': 'Sort', 'ab {name}': 'from {name}', '{name} ändern': 'Change {name}',
   '{n} weitere Unterkategorien': '{n} more subcategories',

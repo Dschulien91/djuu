@@ -1702,3 +1702,55 @@ details.fold > summary::after { margin-left: auto; }
 .fgrid.when .chip.round { margin-left: 0; width: 44px; padding: 0; }
 .fgrid.when { justify-content: flex-start; }
 .fgrid .chip { max-width: 100%; white-space: normal; text-align: left; line-height: 1.2; height: auto; padding-top: 4px; padding-bottom: 4px; }
+
+/* ---------- v1.14: Termine, day by day ---------- */
+.evhead { gap: 8px; }
+.evhead h2 { font-size: 24px; }
+.evbtn { background: var(--surface-2); color: var(--brand); position: relative; }
+.evhead + .evsearch { margin: 0 0 12px; }
+.evstrip { display: flex; gap: 4px; margin: 0 -16px 10px; padding: 2px 16px; overflow-x: auto; scrollbar-width: none; scroll-padding: 0 16px; overscroll-behavior-x: contain; }
+.evstrip::-webkit-scrollbar { display: none; }
+.evstrip button { flex: 0 0 calc((100% - 24px) / 7); display: grid; justify-items: center; gap: 1px; min-height: 66px; padding: 7px 0 4px; border: 0; border-radius: 16px; background: none; color: var(--ink); font: 700 17px/1.2 var(--font-body); }
+.evstrip small { font: 600 12px/1.2 var(--font-body); color: var(--muted); }
+.evstrip i { height: 14px; font: 700 13px/14px var(--font-body); letter-spacing: 1px; color: var(--brand); }
+.evstrip .no { color: var(--unk); }
+.evstrip .on { background: var(--brand); color: #fff; }
+.evstrip .on small, .evstrip .on i { color: #fff; }
+.evwho { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; margin: 0 0 4px; padding: 8px 14px; border: 0; border-radius: 999px; background: var(--surface-2); color: var(--ink); font: 600 14.5px var(--font-body); text-align: left; }
+.evwho span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evwho svg.i { width: 18px; height: 18px; color: var(--brand); flex: none; }
+.evchips { margin: 10px 0 0; }
+#evList > .evbox { margin-top: 12px; }
+#evList + .btn.wide { margin-top: 18px; }
+.evbox { display: block; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.evbox > li + li { border-top: 1px solid var(--line); }
+.dayhead { padding-top: 14px; }
+.dayhead + .text { margin: 0 0 6px; }
+.item.evrow { grid-template-columns: 46px minmax(0, 1fr); gap: 10px; align-items: center; padding: 12px 34px 12px 0; }
+.item.evrow.course { grid-template-columns: 44px minmax(0, 1fr); gap: 12px; }
+.item.evrow h3 { font: 700 15.5px/1.25 var(--font-body); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; hyphens: none; }
+.item.evrow .evtime { font: 700 15.5px var(--font-body); color: var(--brand); font-variant-numeric: tabular-nums; padding: 0; text-align: left; }
+.item.evrow .evtime small { font: 600 12px var(--font-body); color: var(--muted); }
+.item.evrow .evicon { width: 44px; height: 44px; }
+.evvenue, .evfacts, .evrec { display: block; margin-top: 2px; font: 500 13.5px/1.35 var(--font-body); color: var(--muted); }
+.evvenue { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evrec { font-weight: 700; color: var(--brand); }
+.evfacts em { font-style: normal; font-weight: 700; color: var(--yes); }
+.evfacts em.bad { color: var(--no); }
+.evfacts em.warn { color: var(--limited); }
+.evstar { display: inline-block; width: 15px; height: 15px; margin-right: 5px; vertical-align: -2px; }
+.evstar svg { width: 15px; height: 15px; fill: #E0A100; stroke: #E0A100; stroke-width: 1.5; stroke-linejoin: round; }
+.evbox .savebtn { right: -10px; }
+.evbox .serline { margin-top: 3px; font-size: 13px; }
+/* symbols sit exactly in the middle of their circle: whole pixels on every side */
+.mk > svg, .badge > svg, .evicon > svg, .newsic > svg, .navic > svg, .chip .ic > svg, .myplace svg { display: block; flex: none; }
+.mk.mini { width: 20px; height: 20px; border-width: 2px; }
+.mk.mini svg { width: 10px; height: 10px; stroke-width: 2.4; }
+.myplace { border-width: 2px; }
+.myplace svg { width: 16px; height: 16px; }
+/* ".mini" is also the row of small labels in lists (flex, 5 px on top): on the map it must not push the symbol aside */
+.mk.mini, .mkhit.mini { display: grid; place-items: center; gap: 0; margin: 0; flex-wrap: nowrap; }
+.ph .round.evbtn { background: var(--surface-2); color: var(--brand); }
+.evhead ~ .evsearch { margin: 0 0 12px; flex: none; }
+.evwho + #evList .dayhead:first-child, .evwho + #evList > .dayhead { margin-top: 6px; }
+@media (hover: hover) and (pointer: fine) { .evstrip { scrollbar-width: thin; } .evstrip::-webkit-scrollbar { display: block; height: 6px; } }

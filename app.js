@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '1.13';
+const VERSION = '1.14';
 // djuu.de/#diag: a small box with what the map is doing and the last errors, to find a fault on a phone (counts only,
 // nothing personal: no names, places or coordinates)
 const DIAG_ERR = [];
@@ -68,7 +68,7 @@ const ICON = {
   map: '<path d="M9 4L3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14"/>',
   cal: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
-  heart: '<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/>',
+  heart: '<g transform="translate(0 -0.98)"><path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.4 4.3 4.3 0 0 1 19.5 10c0 5.4-7.5 10-7.5 10z"/></g>',
   route: '<path d="M3.5 11.5l17-8-8 17-2-7-7-2z"/>',
   share: '<circle cx="18" cy="5" r="2.6"/><circle cx="6" cy="12" r="2.6"/><circle cx="18" cy="19" r="2.6"/><path d="M8.4 13.4l7.2 4.2M15.6 6.4l-7.2 4.2"/>',
   edit: '<path d="M4 20h4L19 9l-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
@@ -80,24 +80,24 @@ const ICON = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.2 2"/>',
   more: '<circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/>',
   playground: '<path d="M4 21L8 3h8l4 18"/><path d="M10 3v10M14 3v10M8.5 13h3M12.5 13h3"/>',
-  cup: '<path d="M4 9h12v4a6 6 0 0 1-12 0V9z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3v3M12 3v3"/>',
-  baby: '<circle cx="12" cy="12.5" r="8.5"/><path d="M9.2 11.5h.01M14.8 11.5h.01M9.8 15.2a3.2 3.2 0 0 0 4.4 0"/><path d="M11 4.2c.6-1 2.2-.9 2.2.4"/>',
-  bag: '<path d="M5 8h14l-1.2 12H6.2L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
+  cup: '<g transform="translate(0 1)"><path d="M4 9h12v4a6 6 0 0 1-12 0V9z"/><path d="M16 10h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3v3M12 3v3"/></g>',
+  baby: '<g transform="translate(0 -0.26)"><circle cx="12" cy="12.5" r="8.5"/><path d="M9.2 11.5h.01M14.8 11.5h.01M9.8 15.2a3.2 3.2 0 0 0 4.4 0"/><path d="M11 4.2c.6-1 2.2-.9 2.2.4"/></g>',
+  bag: '<g transform="translate(0 0.5)"><path d="M5 8h14l-1.2 12H6.2L5 8z"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/></g>',
   gift: '<rect x="3.5" y="8.5" width="17" height="4" rx="1"/><path d="M5 12.5V20.5h14v-8M12 8.5v12M12 8.5C10.5 5 6.5 4.5 7 7.2c.3 1.3 2.6 1.3 5 1.3M12 8.5c1.5-3.5 5.5-4 5-1.3-.3 1.3-2.6 1.3-5 1.3"/>',
   house: '<path d="M3 11l9-7 9 7"/><path d="M5 9.5V20h14V9.5"/><path d="M10 20v-5h4v5"/>',
-  tree: '<path d="M12 22v-5"/><path d="M12 2.5L18.5 12H15l3 5H6l3-5H5.5L12 2.5z"/>',
-  museum: '<path d="M3 9l9-5 9 5"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20.5h18"/>',
+  tree: '<g transform="translate(0 -0.25)"><path d="M12 22v-5"/><path d="M12 2.5L18.5 12H15l3 5H6l3-5H5.5L12 2.5z"/></g>',
+  museum: '<g transform="translate(0 -0.25)"><path d="M3 9l9-5 9 5"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20.5h18"/></g>',
   waves: '<path d="M2 15c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/><path d="M2 20c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2"/><circle cx="12" cy="6.5" r="2.5"/>',
   cross: '<path d="M9.5 3h5v6.5H21v5h-6.5V21h-5v-6.5H3v-5h6.5z"/>',
-  paw: '<circle cx="6.8" cy="9.5" r="1.8"/><circle cx="12" cy="6.5" r="1.8"/><circle cx="17.2" cy="9.5" r="1.8"/><path d="M12 12c-3 0-5.5 3-5.5 5.2 0 1.7 1.5 2.3 3 2.3 1 0 1.6-.5 2.5-.5s1.5.5 2.5.5c1.5 0 3-.6 3-2.3C17.5 15 15 12 12 12z"/>',
-  people: '<circle cx="9" cy="7.5" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M15.5 14.3c3 0 5.5 2.2 5.5 5.7"/>',
+  paw: '<g transform="translate(0 -0.1)"><circle cx="6.8" cy="9.5" r="1.8"/><circle cx="12" cy="6.5" r="1.8"/><circle cx="17.2" cy="9.5" r="1.8"/><path d="M12 12c-3 0-5.5 3-5.5 5.2 0 1.7 1.5 2.3 3 2.3 1 0 1.6-.5 2.5-.5s1.5.5 2.5.5c1.5 0 3-.6 3-2.3C17.5 15 15 12 12 12z"/></g>',
+  people: '<g transform="translate(0 -0.25)"><circle cx="9" cy="7.5" r="3"/><circle cx="17" cy="9" r="2.3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M15.5 14.3c3 0 5.5 2.2 5.5 5.7"/></g>',
   blocks: '<rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/><rect x="8" y="3" width="8" height="8" rx="1.5"/>',
   elevator: '<rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M9 9.5l3-3 3 3M9 14.5l3 3 3-3"/>',
   toilet: '<path d="M6 3h5v8H6z"/><path d="M4 11h16c0 3.5-2.8 6-6 6h-1l.8 4H8.5l.8-4.3C6.2 16 4 13.8 4 11z"/>',
-  star: '<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>',
-  group: '<circle cx="12" cy="7" r="2.6"/><circle cx="5.5" cy="10" r="2.1"/><circle cx="18.5" cy="10" r="2.1"/><path d="M7.5 20c0-2.8 2-5 4.5-5s4.5 2.2 4.5 5"/><path d="M2 19c0-2.2 1.6-4 3.5-4M22 19c0-2.2-1.6-4-3.5-4"/>',
-  book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v16h5.5a2.5 2.5 0 0 1 2.5 2.5z"/>',
-  scissors: '<circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/>',
+  star: '<g transform="translate(0 0.55)"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/></g>',
+  group: '<g transform="translate(0 -0.2)"><circle cx="12" cy="7" r="2.6"/><circle cx="5.5" cy="10" r="2.1"/><circle cx="18.5" cy="10" r="2.1"/><path d="M7.5 20c0-2.8 2-5 4.5-5s4.5 2.2 4.5 5"/><path d="M2 19c0-2.2 1.6-4 3.5-4M22 19c0-2.2-1.6-4-3.5-4"/></g>',
+  book: '<g transform="translate(0 -0.25)"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H12v16H6.5A2.5 2.5 0 0 0 4 21.5z"/><path d="M20 5.5A2.5 2.5 0 0 0 17.5 3H12v16h5.5a2.5 2.5 0 0 1 2.5 2.5z"/></g>',
+  scissors: '<g transform="translate(0.5 0)"><circle cx="6" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12"/></g>',
   repeat: '<path d="M17 2l4 4-4 4"/><path d="M3 11V9a3 3 0 0 1 3-3h15"/><path d="M7 22l-4-4 4-4"/><path d="M21 13v2a3 3 0 0 1-3 3H3"/>',
   next: '<path d="M9 5l7 7-7 7"/>',
   sparkle: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"/>',
@@ -109,8 +109,8 @@ const ICON = {
   trash: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/><path d="M10 11v6M14 11v6"/>',
   eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15L6 16z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/>',
-  cart: '<path d="M3 4h2.2l2.3 11h10.8l2-8H6.4"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/>',
-  list: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+  cart: '<g transform="translate(0.35 -0.45)"><path d="M3 4h2.2l2.3 11h10.8l2-8H6.4"/><circle cx="9.5" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></g>',
+  list: '<g transform="translate(0.25 0)"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></g>',
   gear: '<path d="M10.3 2.5h3.4l.5 2.6a7.6 7.6 0 0 1 1.9 1.1l2.5-.9 1.7 2.9-2 1.7a7.7 7.7 0 0 1 0 2.2l2 1.7-1.7 2.9-2.5-.9a7.6 7.6 0 0 1-1.9 1.1l-.5 2.6h-3.4l-.5-2.6a7.6 7.6 0 0 1-1.9-1.1l-2.5.9-1.7-2.9 2-1.7a7.7 7.7 0 0 1 0-2.2l-2-1.7 1.7-2.9 2.5.9a7.6 7.6 0 0 1 1.9-1.1z"/><circle cx="12" cy="12" r="3"/>',
   card: '<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6v.01"/>',
@@ -119,14 +119,38 @@ const ICON = {
   lock: '<rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="M3.5 6.5l8.5 6.5 8.5-6.5"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.5 3.8 5.5 3.8 9s-1.2 6.5-3.8 9c-2.6-2.5-3.8-5.5-3.8-9S9.4 5.5 12 3z"/>',
-  user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/>',
-  pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
+  user: '<g transform="translate(0 -0.5)"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.4 3.6-8 8-8s8 3.6 8 8"/></g>',
+  pin: '<g transform="translate(0 -0.25)"><path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/></g>',
   undo: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   mic: '<rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5M8.5 21.5h7"/>',
   phone: '<path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2z"/>',
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.7 3.8 5.7 3.8 9s-1.3 6.3-3.8 9c-2.5-2.7-3.8-5.7-3.8-9S9.5 5.7 12 3z"/>',
-  tooth: '<path d="M8 3.5c-2.6 0-4.5 2-4.5 4.8 0 2.8 1.4 4.3 2 6.8.6 2.6 1 5.9 2.6 5.9 1.4 0 1.7-3.3 2.4-5 .4-.9 1.6-.9 2 0 .7 1.7 1 5 2.4 5 1.6 0 2-3.3 2.6-5.9.6-2.5 2-4 2-6.8 0-2.8-1.9-4.8-4.5-4.8-1.6 0-2.4.9-4 .9s-2.4-.9-4-.9z"/>',
-  flag: '<path d="M5.5 21V3.5"/><path d="M5.5 4h12l-2.5 4.5 2.5 4.5h-12"/>',
+  hammer: '<g transform="translate(0.42 -0.42)"><path d="M13 4.5l6.5 6.5-2 2L11 6.5zM12.2 9.2l-8 8a1.8 1.8 0 0 0 2.6 2.6l8-8"/></g>',
+  ball: '<circle cx="12" cy="12" r="9"/><path d="M12 8l3.6 2.7-1.4 4.2H9.8l-1.4-4.2zM12 3v5M15.6 10.7l5-1.6M14.2 14.9l3 4.2M9.8 14.9l-3 4.2M8.4 10.7l-5-1.6"/>',
+  sport: '<path d="M6.5 7.5v9M3.5 9.5v5M17.5 7.5v9M20.5 9.5v5M6.5 12h11"/>',
+  shoe: '<g transform="translate(0 0.61)"><path d="M6 20h3l-.9-8a4 4 0 1 1 7.8 0L15 20h3l1.4-8.5a7.5 7.5 0 1 0-14.8 0z"/></g>',
+  sled: '<g transform="translate(0.25 -0.5)"><path d="M3 7h3l2.5 6H19M5 18h12.5a3 3 0 0 0 3-3M10 13v5M16.5 13v5"/></g>',
+  indoorball: '<g transform="translate(0 -0.25)"><path d="M3 11l9-7 9 7v9.5H3z"/><circle cx="12" cy="14.5" r="3"/></g>',
+  basket: '<g transform="translate(0 -0.75)"><path d="M4 10.5h16l-1.6 9H5.6zM8 10.5a4 4.5 0 0 1 8 0M9.3 13.5v3M12 13.5v3M14.7 13.5v3"/></g>',
+  flame: '<g transform="translate(0 1)"><path d="M12 3c1 3.5 5.5 5.5 5.5 10.5a5.5 5.5 0 0 1-11 0c0-2 1-3.3 2.2-4.3.2 1.5.8 2.2 1.6 2.5C10.5 8.5 11 6 12 3z"/></g>',
+  boat: '<path d="M3 15h18l-2.5 5h-13zM12 15V4l6.5 8H12"/>',
+  tent: '<g transform="translate(0 -0.5)"><path d="M3 20L12 5l9 15zM9 20l3-6 3 6"/></g>',
+  pig: '<circle cx="12" cy="13" r="7"/><path d="M7 8L6 4l4 2.3M17 8l1-4-4 2.3M9.5 14.5a2.5 2 0 0 0 5 0 2.5 2 0 0 0-5 0z"/>',
+  mask: '<path d="M5 4.5h14V12a7 7.5 0 0 1-14 0zM9 9.2h.01M15 9.2h.01M9 13.5c1.8 1.7 4.2 1.7 6 0"/>',
+  fork: '<g transform="translate(0.5 0)"><path d="M6 3v5a2.5 2.5 0 0 0 5 0V3M8.5 3v18M17 21V3c-2.6 1.5-3.6 5-3.6 9H17"/></g>',
+  ice: '<g transform="translate(0 -2)"><path d="M7.5 11.5L12 21l4.5-9.5M6 11.5h12M7.5 11.5a4.5 4.5 0 1 1 9 0"/></g>',
+  burger: '<g transform="translate(0 -0.25)"><path d="M4 10.5c0-4 3.6-6 8-6s8 2 8 6zM3.5 14h17M5 17.5h14c0 1.5-1 2.5-2.5 2.5h-9C6 20 5 19 5 17.5z"/></g>',
+  talk: '<g transform="translate(0 -0.75)"><path d="M4 5h16v11.5h-8.5L7 20.5v-4H4z"/></g>',
+  note: '<g transform="translate(0.5 -0.25)"><path d="M9 18V6l10-2v11.5"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></g>',
+  cap: '<g transform="translate(0 0.31)"><path d="M2 9.5L12 5l10 4.5L12 14zM6 11.5v5c3.5 2.5 8.5 2.5 12 0v-5"/></g>',
+  drop: '<g transform="translate(0 0.75)"><path d="M12 3c3.5 4.2 6 7.2 6 10.5a6 6 0 0 1-12 0C6 10.2 8.5 7.2 12 3z"/></g>',
+  steth: '<g transform="translate(-0.8 0.35)"><path d="M5 3v5a4 4 0 0 0 8 0V3M9 12v3.5a4.8 4.8 0 0 0 9.6 0V13"/><circle cx="18.6" cy="11" r="2"/></g>',
+  hosp: '<path d="M7 5v14M17 5v14M7 12h10"/>',
+  bus: '<rect x="5" y="4" width="14" height="13.5" rx="2.5"/><path d="M5 11.5h14M8.5 20v-2.5M15.5 20v-2.5M8.5 14.5h.01M15.5 14.5h.01"/>',
+  train: '<rect x="6" y="3" width="12" height="14" rx="3"/><path d="M6 10.5h12M9.5 13.8h.01M14.5 13.8h.01M8 21l2-4M16 21l-2-4"/>',
+  swim: '<circle cx="16.5" cy="8" r="2"/><path d="M3 18c1.5 0 1.5 1 3 1s1.5-1 3-1 1.5 1 3 1 1.5-1 3-1 1.5 1 3 1 1.5-1 3-1M6 14.5l5.5-5L9 7.5l3.5-2.5M11.5 9.5l4.5 5"/>',
+  tooth: '<g transform="translate(0.5 -0.25)"><path d="M8 3.5c-2.6 0-4.5 2-4.5 4.8 0 2.8 1.4 4.3 2 6.8.6 2.6 1 5.9 2.6 5.9 1.4 0 1.7-3.3 2.4-5 .4-.9 1.6-.9 2 0 .7 1.7 1 5 2.4 5 1.6 0 2-3.3 2.6-5.9.6-2.5 2-4 2-6.8 0-2.8-1.9-4.8-4.5-4.8-1.6 0-2.4.9-4 .9s-2.4-.9-4-.9z"/></g>',
+  flag: '<g transform="translate(0.5 -0.25)"><path d="M5.5 21V3.5"/><path d="M5.5 4h12l-2.5 4.5 2.5 4.5h-12"/></g>',
   tack: '<path d="M9 3.5h6"/><path d="M10 3.5v5.2L7 12.5h10l-3-3.8V3.5"/><path d="M12 12.5V21"/>',
   pill: '<rect x="3" y="8.5" width="18" height="7" rx="3.5" transform="rotate(-45 12 12)"/><path d="M9.5 9.5l5 5"/>',
 };
@@ -139,17 +163,18 @@ const svg = (name, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" aria-h
 // Kurse & Gruppen / Events: places with matching offers).
 const MODES = [{ id: 'erleben', label: tl('Erleben') }, { id: 'service', label: tl('Service') }];
 const GROUPS = [
-  { id: 'tipps', mode: 'erleben', label: tl('Djuu-Tipps'), short: tl('Djuu-Tipps'), icon: 'star', color: '#CC6A00', cats: [], virtual: true },
-  { id: 'spielen', mode: 'erleben', label: tl('Spielen & Toben'), short: tl('Spielen & Toben'), icon: 'playground', color: '#0E8F84', cats: ['spielplatz', 'abenteuer', 'indoor', 'spielhaus', 'freizeit', 'spielstrasse', 'bolzplatz', 'tischtennis', 'sportstaette', 'sportverein', 'reiten', 'rodeln'] },
-  { id: 'gastro', mode: 'erleben', label: tl('Gastro'), short: tl('Gastro'), icon: 'cup', color: '#9C36B5', cats: ['cafe', 'restaurant', 'imbiss', 'eis'] },
-  { id: 'entdecken', mode: 'erleben', label: tl('Entdecken'), short: tl('Entdecken'), icon: 'tree', color: '#2F9E44', cats: ['park', 'picknick', 'grillplatz', 'hundeauslauf', 'baden', 'museum', 'kultur', 'ausflug', 'buecherei', 'garten', 'naturschutz', 'tierhof', 'brunnen', 'buecherschrank', 'faehre', 'bootsverleih', 'camping'] },
-  { id: 'kurse', mode: 'erleben', label: tl('Wiederkehrende Termine'), short: tl('Wiederkehrende Termine'), icon: 'group', color: '#C2255C', cats: [], offers: ['kurs', 'gruppe'] },
-  { id: 'events', mode: 'erleben', label: tl('Einmalige Termine'), short: tl('Einmalige Termine'), icon: 'cal', color: '#D9480F', cats: [], offers: ['termin'] },
-  { id: 'gesundheit', mode: 'service', label: tl('Notfall & Gesundheit'), short: tl('Notfall & Gesundheit'), icon: 'cross', color: '#E03131', cats: ['kinderarzt', 'klinik', 'apotheke', 'babyklappe', 'hebamme', 'geburtshaus', 'zahnarzt', 'frauenarzt', 'hno', 'augenarzt', 'kinderpsychologie', 'physio', 'therapie'] },
-  { id: 'sanitaer', mode: 'service', label: tl('Sanitär'), short: tl('Sanitär'), icon: 'baby', color: '#0C8599', cats: ['wc', 'wickel', 'familienfreundlich', 'trinkwasser'], extra: p => p.tags.has('wickeln') || p.tags.has('stillen') || p.tags.has('trinkwasser') }, // refill points in cafés and shops
-  { id: 'laeden', mode: 'service', label: tl('Läden'), short: tl('Läden'), icon: 'bag', color: '#1971C2', cats: ['windeln', 'laden', 'wochenmarkt'] },
-  { id: 'familie', mode: 'service', label: tl('Familie & Beratung'), short: tl('Familie & Beratung'), icon: 'people', color: '#6741D9', cats: ['treffpunkt', 'beratung', 'kita', 'kurs', 'schule', 'musikschule', 'tanzschule', 'sprachschule', 'kreativschule', 'nachhilfe', 'jugend', 'pfadfinder'] },
-  { id: 'mobil', mode: 'service', label: tl('Mobilität'), short: tl('Mobilität'), icon: 'elevator', color: '#5C677D', cats: ['haltestelle', 'bahnhof', 'aufzug'] },
+  { id: 'tipps', mode: 'erleben', label: tl('Djuu-Tipps'), short: tl('Djuu-Tipps'), icon: 'star', color: '#B88700', cats: [], virtual: true },
+  { id: 'spielen', mode: 'erleben', label: tl('Spielen & Sport'), short: tl('Spielen & Sport'), icon: 'playground', color: '#099B8C', cats: ['spielplatz', 'abenteuer', 'indoor', 'spielhaus', 'freizeit', 'spielstrasse', 'bolzplatz', 'tischtennis', 'sportstaette', 'sportverein', 'reiten', 'rodeln'] },
+  { id: 'gastro', mode: 'erleben', label: tl('Essen'), short: tl('Essen'), icon: 'fork', color: '#AC2D9C', cats: ['cafe', 'restaurant', 'imbiss', 'eis'] },
+  { id: 'entdecken', mode: 'erleben', label: tl('Natur & Ausflug'), short: tl('Natur & Ausflug'), icon: 'tree', color: '#1B6D18', cats: ['park', 'picknick', 'grillplatz', 'hundeauslauf', 'baden', 'ausflug', 'garten', 'naturschutz', 'tierhof', 'brunnen', 'faehre', 'bootsverleih', 'camping'] },
+  { id: 'kultur', mode: 'erleben', label: tl('Kultur'), short: tl('Kultur'), icon: 'museum', color: '#242BA9', cats: ['museum', 'kultur', 'buecherei', 'buecherschrank'] },
+  { id: 'kurse', mode: 'erleben', label: tl('Kurse & Gruppen'), short: tl('Kurse & Gruppen'), icon: 'group', color: '#C2255C', cats: [], offers: ['kurs', 'gruppe'] },
+  { id: 'events', mode: 'erleben', label: tl('Termine'), short: tl('Termine'), icon: 'cal', color: '#D9480F', cats: [], offers: ['termin'] },
+  { id: 'gesundheit', mode: 'service', label: tl('Gesundheit'), short: tl('Gesundheit'), icon: 'cross', color: '#D83131', cats: ['kinderarzt', 'klinik', 'apotheke', 'babyklappe', 'hebamme', 'geburtshaus', 'zahnarzt', 'frauenarzt', 'hno', 'augenarzt', 'kinderpsychologie', 'physio', 'therapie'] },
+  { id: 'sanitaer', mode: 'service', label: tl('WC & Wickeln'), short: tl('WC & Wickeln'), icon: 'toilet', color: '#1189D3', cats: ['wc', 'wickel', 'familienfreundlich', 'trinkwasser'], extra: p => p.tags.has('wickeln') || p.tags.has('stillen') || p.tags.has('trinkwasser') }, // refill points in cafés and shops
+  { id: 'laeden', mode: 'service', label: tl('Läden & Mobilität'), short: tl('Läden & Mobilität'), icon: 'bag', color: '#414858', cats: ['windeln', 'laden', 'wochenmarkt', 'haltestelle', 'bahnhof', 'aufzug'] },
+  { id: 'familie', mode: 'service', label: tl('Familie & Lernen'), short: tl('Familie & Lernen'), icon: 'people', color: '#D37A05', cats: ['treffpunkt', 'beratung', 'kita', 'kurs', 'schule', 'musikschule', 'tanzschule', 'sprachschule', 'kreativschule', 'nachhilfe', 'jugend', 'pfadfinder'] },
+  { id: 'mobil', part: 'laeden', mode: 'service', label: tl('Läden & Mobilität'), short: tl('Läden & Mobilität'), icon: 'bus', color: '#414858', cats: ['haltestelle', 'bahnhof', 'aufzug'] },
 ];
 const GROUP = Object.fromEntries(GROUPS.map(g => [g.id, g]));
 // Tags inside a sub-category. Plain tags are alternatives (Café or Restaurant); p: 1 marks a property that must hold
@@ -164,12 +189,14 @@ const TAGS = {
     T('fruehstueck', tl('Frühstück'), 1), T('kuchen', tl('Kuchen'), 1), T('vegan', tl('Vegan'), 1), T('vegetarisch', tl('Vegetarisch'), 1), T('terrasse', tl('Draußen sitzen'), 1),
     T('italienisch', tl('Pizza & Pasta'), 1), T('asiatisch', tl('Asiatisch'), 1), T('burger', tl('Burger'), 1)],
   entdecken: [T('e_natur', tl('Natur & Parks'), 0, ['natur', 'picknick', 'aussicht', 'hundeauslauf']), T('tiere', tl('Tiere (Zoo, Bauernhof)')),
-    T('e_kultur', tl('Museen & Kultur'), 0, ['museum', 'kultur', 'theater', 'buecherei', 'buecherschrank']), T('e_ausflug', tl('Ausflüge'), 0, ['ausflugsziel', 'faehre', 'bootsverleih', 'camping']),
+    T('e_ausflug', tl('Ausflüge'), 0, ['ausflugsziel', 'faehre', 'bootsverleih', 'camping']),
     T('e_wasser', tl('Wasser & Schwimmen'), 0, ['baden', 'brunnen']), T('freilauf_alle', tl('Freilauf für alle Hunde'), 1)],
+  kultur: [T('museum', tl('Museen')), T('theater', tl('Theater & Kino')), T('kultur', tl('Kultur')), T('k_buecher', tl('Bücherhallen & Bücherschränke'), 0, ['buecherei', 'buecherschrank'])],
   gesundheit: [T('kinderarzt', tl('Kinderarzt')), T('apotheke', tl('Apotheke')), T('klinik', tl('Klinik')), T('hebamme', tl('Hebamme')), T('geburtshaus', tl('Geburtshaus')), T('zahnarzt', tl('Zahnarzt')), T('frauenarzt', tl('Frauenarzt')), T('hno', 'HNO'), T('augenarzt', tl('Augenarzt')), T('kinderpsychologie', tl('Kinderpsychologie')), T('physio', tl('Physiotherapie')), T('therapie', tl('Logopädie & Ergotherapie')), T('babyklappe', tl('Babyklappe'))],
   sanitaer: [T('wc', tl('Toilette')), T('wickeln', tl('Wickelplatz')), T('stillen', tl('Stillen')), T('trinkwasser', tl('Trinkwasser'))],
   laeden: [T('drogerie', tl('Drogerie')), T('supermarkt', tl('Supermarkt')), T('spaeti', tl('Späti & Kiosk')), T('tankstelle', tl('Tankstelle')), T('baby', tl('Babyausstattung')),
-    T('wochenmarkt', tl('Wochenmarkt')), T('kinderkleidung', tl('Kinderkleidung')), T('spielzeug', tl('Spielzeug')), T('buecher', tl('Bücher')), T('secondhand', tl('Secondhand'))],
+    T('wochenmarkt', tl('Wochenmarkt')), T('kinderkleidung', tl('Kinderkleidung')), T('spielzeug', tl('Spielzeug')), T('buecher', tl('Bücher')), T('secondhand', tl('Secondhand')),
+    T('haltestelle', tl('Haltestellen')), T('bahnhof', tl('Bahnhöfe')), T('aufzug', tl('Aufzüge'))],
   familie: [T('familienzentrum', tl('Treffpunkte & Familienzentren')), T('elternschule', tl('Elternschulen')), T('beratung', tl('Beratung')), T('kita', tl('Kitas')), T('schule', tl('Schulen')), T('musikschule', tl('Musikschulen')), T('tanzschule', tl('Tanzschulen')), T('f_lernen', tl('Sprachen, Kreatives & Nachhilfe'), 0, ['sprachschule', 'kreativschule', 'nachhilfe']), T('jugend', tl('Jugendhilfe')), T('pfadfinder', tl('Pfadfinder'))],
   mobil: [T('haltestelle', tl('Haltestellen')), T('bahnhof', tl('Bahnhöfe')), T('aufzug', tl('Aufzüge'))],
   kurse: [T('aud:kinder', tl('Für Kinder')), T('aud:erwachsene', tl('Für Erwachsene')), T('krabbelgruppe', tl('Krabbel- & Spielgruppe')), T('pekip', tl('PEKiP & Bewegung')),
@@ -185,8 +212,9 @@ Object.assign(TAG_LABEL, { natur: tl('Natur'), kultur: tl('Kultur'), baden: tl('
   hundeauslauf: tl('Hundeauslauf'), indoorspielplatz: tl('Indoor-Spielplatz'), klettern: tl('Klettern & Bouldern'), trampolin: tl('Trampolin'), rodeln: tl('Rodeln'), eislaufen: tl('Eislaufen'),
   sprachschule: tl('Sprachschulen'), kreativschule: tl('Kreativschulen'), nachhilfe: tl('Nachhilfe'), aussicht: tl('Aussicht'), brunnen: tl('Brunnen'), buecherschrank: tl('Bücherschränke'), faehre: tl('Fähren'), bootsverleih: tl('Boot fahren'), camping: tl('Camping'), ausflugsziel: tl('Ausflugsziele') });
 TAG_LABEL.drinnen = tl('Drinnen'); TAG_LABEL.draussen = tl('Draußen'); TAG_LABEL.groessere = tl('Eher für Größere');
-const IO_GROUPS = ['tipps', 'spielen', 'gastro', 'entdecken'];
-const CAT_ICON = { museum: 'museum', kultur: 'museum', buecherei: 'museum', baden: 'waves', faehre: 'waves', bootsverleih: 'waves', brunnen: 'waves', hundeauslauf: 'paw', buecherschrank: 'museum', kita: 'blocks', schule: 'blocks', wc: 'toilet', apotheke: 'pill' };
+const IO_GROUPS = ['tipps', 'spielen', 'gastro', 'entdecken', 'kultur'];
+// the symbol of every kind of place; the colour comes from its group
+const CAT_ICON = { spielplatz: 'playground', abenteuer: 'hammer', indoor: 'indoorball', spielhaus: 'indoorball', freizeit: 'indoorball', bolzplatz: 'ball', sportstaette: 'sport', sportverein: 'sport', tischtennis: 'sport', reiten: 'shoe', rodeln: 'sled', spielstrasse: 'playground', park: 'tree', garten: 'tree', naturschutz: 'tree', baden: 'swim', picknick: 'basket', grillplatz: 'flame', tierhof: 'pig', bootsverleih: 'boat', faehre: 'boat', camping: 'tent', ausflug: 'flag', hundeauslauf: 'paw', brunnen: 'tree', museum: 'museum', kultur: 'mask', buecherei: 'book', buecherschrank: 'book', cafe: 'cup', restaurant: 'fork', eis: 'ice', imbiss: 'burger', treffpunkt: 'people', kurs: 'people', jugend: 'people', pfadfinder: 'people', beratung: 'talk', kita: 'blocks', schule: 'cap', nachhilfe: 'cap', sprachschule: 'cap', musikschule: 'note', tanzschule: 'note', kreativschule: 'scissors', wc: 'toilet', wickel: 'baby', familienfreundlich: 'baby', trinkwasser: 'drop', kinderarzt: 'steth', frauenarzt: 'steth', hno: 'steth', augenarzt: 'eye', zahnarzt: 'tooth', apotheke: 'pill', klinik: 'hosp', hebamme: 'baby', geburtshaus: 'baby', babyklappe: 'baby', physio: 'cross', therapie: 'cross', kinderpsychologie: 'cross', windeln: 'cart', laden: 'bag', wochenmarkt: 'basket', haltestelle: 'bus', bahnhof: 'train', aufzug: 'elevator' };
 const CAT_LABEL = {
   spielplatz: tl('Spielplatz'), indoor: tl('Drinnen spielen'), spielhaus: tl('Spielhaus'), freizeit: tl('Freizeit'), cafe: tl('Café'),
   restaurant: tl('Restaurant'), imbiss: tl('Imbiss'), eis: tl('Eis'), windeln: tl('Drogerie / Supermarkt / Späti'), laden: tl('Laden'),
@@ -206,12 +234,12 @@ for (const g of GROUPS) for (const c of g.cats) GROUP_OF[c] = g;
 
 // ---------- Attributes (the filters Google does not have) ----------
 const truthy = v => /^(yes|designated|room|true|ja|1|limited|partial)$/i.test(v) ? (v === 'limited' || v === 'partial' ? 'limited' : 'yes') : /^(no|false|nein|0)$/i.test(v) ? 'no' : null;
-const INDOOR = ['gastro', 'laeden', 'sanitaer', 'gesundheit', 'entdecken', 'spielen', 'familie', 'mobil'];
+const INDOOR = ['gastro', 'laeden', 'sanitaer', 'gesundheit', 'entdecken', 'kultur', 'spielen', 'familie', 'mobil'];
 const ATTRS = [
   { id: 'wickeltisch', label: tl('Wickeltisch'), keys: ['changing_table'], groups: INDOOR, nochipIn: ['sanitaer'], q: tl('Gibt es hier einen Wickeltisch?') },
   { id: 'stillen', label: tl('Stillmöglichkeit'), keys: ['baby_feeding'], groups: INDOOR, q: tl('Kann man hier in Ruhe stillen?'), hide: 1 },
   { id: 'hochstuhl', label: tl('Hochstuhl'), keys: ['highchair'], groups: ['gastro'], q: tl('Gibt es Hochstühle?') },
-  { id: 'spielecke', label: tl('Mit Spielecke'), keys: ['kids_area'], groups: ['gastro', 'laeden', 'entdecken', 'gesundheit', 'familie'], q: tl('Gibt es eine Spielecke?') },
+  { id: 'spielecke', label: tl('Mit Spielecke'), keys: ['kids_area'], groups: ['gastro', 'laeden', 'entdecken', 'kultur', 'gesundheit', 'familie'], q: tl('Gibt es eine Spielecke?') },
   { id: 'kindermenue', label: tl('Kindermenü'), keys: ['kids_menu'], groups: ['gastro'], q: tl('Gibt es ein Kindermenü?') },
   { id: 'windeln', label: tl('Windeln / Babynahrung'), keys: [], groups: ['laeden'], q: tl('Gibt es hier Windeln oder Babynahrung?'), nofilter: 1 },
   { id: 'kleinkind', label: tl('Für Kleinkinder'), keys: ['for_baby', 'for_toddler'], groups: ['spielen'], q: tl('Gibt es einen Bereich für Kleinkinder?') },
@@ -220,10 +248,10 @@ const ATTRS = [
   { id: 'wc_nahe', label: tl('WC in der Nähe'), keys: ['wc_near'], groups: ['spielen'], q: tl('Gibt es ein WC in der Nähe?') },
   { id: 'wasser', label: tl('Wasserspiel'), keys: ['water_play'], groups: ['spielen'], nochipIn: ['spielen'], q: tl('Gibt es ein Wasserspiel?') },
   { id: 'kinderwagen', label: tl('Stufenlos'), keys: ['stroller', 'wheelchair'], q: tl('Kommt man gut mit dem Kinderwagen hin?') },
-  { id: 'toilette', label: tl('Toilette'), keys: ['toilets'], groups: ['gastro', 'entdecken', 'spielen', 'laeden'], q: tl('Gibt es eine Toilette?') },
-  { id: 'drinnen', label: tl('Drinnen'), keys: ['indoor'], groups: ['spielen', 'entdecken', 'familie'], q: tl('Ist es drinnen oder überdacht?'), nofilter: 1 },
+  { id: 'toilette', label: tl('Toilette'), keys: ['toilets'], groups: ['gastro', 'entdecken', 'kultur', 'spielen', 'laeden'], q: tl('Gibt es eine Toilette?') },
+  { id: 'drinnen', label: tl('Drinnen'), keys: ['indoor'], groups: ['spielen', 'entdecken', 'kultur', 'familie'], q: tl('Ist es drinnen oder überdacht?'), nofilter: 1 },
   { id: 'hund', label: tl('Hunde erlaubt'), keys: ['dog'], q: tl('Sind Hunde erlaubt?') },
-  { id: 'hst_nahe', label: tl('Haltestelle in der Nähe'), keys: ['stop_near'], groups: ['spielen', 'gastro', 'entdecken', 'gesundheit', 'familie'], nochip: 1 },
+  { id: 'hst_nahe', label: tl('Haltestelle in der Nähe'), keys: ['stop_near'], groups: ['spielen', 'gastro', 'entdecken', 'kultur', 'gesundheit', 'familie'], nochip: 1 },
   { id: 'baenke', label: tl('Sitzbänke'), keys: ['bench_count'], count: 1, groups: ['spielen', 'entdecken'], nochip: 1 },
   { id: 'hundewiese', label: tl('Hundewiese in der Nähe'), keys: [], groups: ['spielen', 'gastro'], dogOnly: 1, nofact: 1 },
   { id: 'trinkwasser', label: tl('Trinkwasser'), keys: ['drinking_water'], groups: ['spielen', 'entdecken', 'gastro', 'sanitaer'], nochipIn: ['sanitaer'] },
@@ -235,14 +263,14 @@ const ATTRS = [
   { id: 'babyschwimmen', label: tl('Babyschwimmen'), keys: ['baby_swimming'], groups: ['entdecken'], pool: 1 },
   // live values (data/live.json): Notdienst is worked out at filter time from the duty windows, see dutyNow()
   { id: 'notdienst', label: tl('Notdienst jetzt'), keys: [], groups: ['gesundheit'], live: true },
-  { id: 'aufzug_ok', label: tl('Aufzug in Betrieb'), keys: ['elevator_status'], groups: ['mobil'], live: true },
-  { id: 'aufzug_kaputt', label: tl('Aufzug außer Betrieb'), keys: ['elevator_status'], groups: ['mobil'], live: true, nofact: 1 },
+  { id: 'aufzug_ok', label: tl('Aufzug in Betrieb'), keys: ['elevator_status'], groups: ['mobil', 'laeden'], live: true },
+  { id: 'aufzug_kaputt', label: tl('Aufzug außer Betrieb'), keys: ['elevator_status'], groups: ['mobil', 'laeden'], live: true, nofact: 1 },
   // Kitas: what kind of care (Kita register, computed)
   { id: 'krippe', kitaOnly: 1, label: tl('Krippe (unter 3)'), keys: ['krippe'], groups: ['familie'] },
   { id: 'elementar', kitaOnly: 1, label: tl('Elementar (3–6)'), keys: ['elementar'], groups: ['familie'] },
   { id: 'integration', kitaOnly: 1, label: tl('Integration'), keys: ['integration'], groups: ['familie'] },
   { id: 'hort', kitaOnly: 1, label: tl('Hort'), keys: ['hort'], groups: ['familie'] },
-  { id: 'kostenlos', label: tl('Kostenlos'), keys: ['fee'], invert: true, groups: ['spielen', 'entdecken', 'sanitaer', 'familie'], nochipIn: ['spielen', 'familie'], q: tl('Ist es kostenlos?') },
+  { id: 'kostenlos', label: tl('Kostenlos'), keys: ['fee'], invert: true, groups: ['spielen', 'entdecken', 'kultur', 'sanitaer', 'familie'], nochipIn: ['spielen', 'familie'], q: tl('Ist es kostenlos?') },
 ];
 const ATTR = Object.fromEntries(ATTRS.map(a => [a.id, a]));
 const NO_LABEL = { stillen: tl('Keine Stillmöglichkeit'), spielecke: tl('Keine Spielecke'), kleinkind: tl('Nicht für Kleinkinder'), eingezaeunt: tl('Nicht eingezäunt'), schatten: tl('Wenig Schatten'), kinderwagen: tl('Nicht stufenlos'), toilette: tl('Keine Toilette'), drinnen: tl('Draußen'), hund: tl('Keine Hunde'), baenke: tl('Keine Sitzbänke'), kinder_wc: tl('Keine Kindertoilette'), kostenlos: tl('Kostenpflichtig'), windeln: tl('Keine Windeln'), aufzug_ok: tl('Aufzug außer Betrieb') };
@@ -283,7 +311,7 @@ const PRESETS = [
   { id: 'kurse', label: tl('Krabbelgruppen & Kurse'), icon: 'group', groups: ['kurse'], filters: [], termine: { page: 'wiederkehrend', topic: 'krabbelgruppe' } },
   { id: 'wickeln', label: tl('Wickeln unterwegs'), icon: 'baby', groups: ['sanitaer'], tags: ['wickeln'], filters: [] },
   // rain: a curated indoor set (no sports clubs): indoor playgrounds, climbing, trampolines, play houses, museums, libraries, kids' cafés, indoor pools
-  { id: 'regen', label: tl('Es regnet: drinnen spielen und entdecken'), icon: 'house', groups: ['spielen', 'entdecken', 'gastro'], cats: ['indoor', 'spielhaus'],
+  { id: 'regen', label: tl('Es regnet: drinnen spielen und entdecken'), icon: 'house', groups: ['spielen', 'entdecken', 'kultur', 'gastro'], cats: ['indoor', 'spielhaus'],
     tags: ['indoorspielplatz', 'klettern', 'trampolin', 'spielhaus', 'museum', 'buecherei', 'baden', 'kindercafe'], io: 'drinnen', filters: [] },
   { id: 'spielecke', label: tl('Café oder Restaurant mit Spielecke'), icon: 'cup', groups: ['gastro'], filters: ['spielecke'] },
   { id: 'spielplaetze', label: tl('Spielplätze'), icon: 'playground', groups: ['spielen'], tags: ['spielplatz', 'abenteuer'], filters: [], quick: 1 },
@@ -866,7 +894,7 @@ function dayListHtml(list) {
   let out = '', cur = null;
   for (const [d, o] of list) {
     const k = ymd(d);
-    if (k !== cur) { out += `${cur ? '</ol>' : ''}<h4 class="dayhead">${esc(dayHead(d))}</h4><ol class="list">`; cur = k; }
+    if (k !== cur) { out += `${cur ? '</ol>' : ''}<h4 class="dayhead">${esc(dayHead(d))}</h4><ol class="list evbox">`; cur = k; }
     out += evRowHtml(o, d);
   }
   return cur ? out + '</ol>' : '';
@@ -1026,14 +1054,14 @@ function iconFor(p, unknown, og) {
   const bad = !og && p.lift?.[0] === 'ausser_betrieb', duty = !og && !!dutyNow(p);
   const minor = !og && minorPlace(p), fav = store.favorites.includes(p.id);
   const g = og || groupOf(p), icon = og ? og.icon : iconOf(p), tip = !!p.f.tipp, k = g.id + icon + (unknown ? 'u' : '') + (p.mine ? 'm' : '') + (tip ? 't' : '') + (fav ? 'f' : '') + (bad ? 'b' : '') + (duty ? 'd' : '') + (minor ? 'g' : '') + date;
-  return iconCache[k] || (iconCache[k] = L.divIcon({ className: '', iconSize: [44, 44], html: `<div class="mkhit"><div class="mk${minor && !fav ? ' minor' : ''}${unknown ? ' unk' : ''}${p.mine ? ' mine' : ''}${tip ? ' tip' : ''}${fav ? ' fav' : ''}${bad ? ' bad' : ''}${duty ? ' duty' : ''}" style="--c:${bad ? '#C92A2A' : tip ? '#0E8F84' : g.color}"><svg viewBox="0 0 24 24">${ICON[icon]}</svg>${tip ? `<span class="star">${svg('star', '')}</span>` : ''}${fav ? `<span class="heart">${svg('heart', '')}</span>` : ''}${bad ? `<span class="badx">${svg('close', '')}</span>` : ''}</div>${date ? `<span class="mkdate">${date}</span>` : ''}</div>` }));
+  return iconCache[k] || (iconCache[k] = L.divIcon({ className: '', iconSize: [44, 44], html: `<div class="mkhit"><div class="mk${minor && !fav ? ' minor' : ''}${unknown ? ' unk' : ''}${p.mine ? ' mine' : ''}${tip ? ' tip' : ''}${fav ? ' fav' : ''}${bad ? ' bad' : ''}${duty ? ' duty' : ''}" style="--c:${bad ? '#C92A2A' : g.color}"><svg viewBox="0 0 24 24">${ICON[icon]}</svg>${tip ? `<span class="star">${svg('star', '')}</span>` : ''}${fav ? `<span class="heart">${svg('heart', '')}</span>` : ''}${bad ? `<span class="badx">${svg('close', '')}</span>` : ''}</div>${date ? `<span class="mkdate">${date}</span>` : ''}</div>` }));
 }
 function markerFor(p, unknown, og) {
   if (!p.marker) { p.marker = L.marker([p.lat, p.lon], { title: p.name, alt: p.name }); p.marker.on('click', () => showPlace(p.id, true)); }
   const icon = iconFor(p, unknown, og);
   if (p.marker.options.icon !== icon) p.marker.setIcon(icon);
   const m = p.marker;
-  m._p = p; m._ic = og ? og.icon : iconOf(p); m._c = !og && p.lift?.[0] === 'ausser_betrieb' ? '#C92A2A' : p.f.tipp && !og ? '#0E8F84' : (og || groupOf(p)).color;
+  m._p = p; m._ic = og ? og.icon : iconOf(p); m._c = !og && p.lift?.[0] === 'ausser_betrieb' ? '#C92A2A' : (og || groupOf(p)).color;
   m._r = pinRank(p) + (unknown ? -30 : 0);
   m._a = !!(p.f.tipp || p.mine || p.user || store.favorites.includes(p.id)); // always an icon, never a dot
   m.setZIndexOffset(store.favorites.includes(p.id) ? 600 : m._a ? 400 : 0);
@@ -1175,7 +1203,9 @@ const kitaShown = p => p.cat !== 'kita' || truthy(p.f.ekiz?.[0] || '') === 'yes'
 // Stops, stations and lifts are not where families go, they are how they get there: shown with Mobilität (or one of its
 // sub-categories), a search or a saved one; every place and event page names its station and the state of its lifts
 const TRANSIT_CATS = new Set(['haltestelle', 'bahnhof', 'aufzug']);
-const transitShown = p => !TRANSIT_CATS.has(p.cat) || state.groups.has('mobil') || state.cats.has(p.cat) || !!state.q.trim() || state.onlyPlace === p.id || store.favorites.includes(p.id);
+// Spielstraßen (a traffic rule rather than a place to go to) only when asked for
+const streetShown = p => p.cat !== 'spielstrasse' || state.tags.has('spielstrasse') || state.cats.has('spielstrasse') || !!state.q.trim() || state.onlyPlace === p.id || store.favorites.includes(p.id);
+const transitShown = p => !TRANSIT_CATS.has(p.cat) || state.groups.has('mobil') || state.tags.has(p.cat) || state.cats.has(p.cat) || !!state.q.trim() || state.onlyPlace === p.id || store.favorites.includes(p.id);
 // First look (nothing chosen, searched or filtered): only places families go to. Shops, doctors, sports grounds, cafés and
 // restaurants without anything for children … come with a category, a search, a filter or a quick question.
 const FAMILY_CATS = new Set(['spielplatz', 'abenteuer', 'spielhaus', 'indoor', 'park', 'picknick', 'grillplatz', 'museum', 'kultur', 'buecherei', 'baden',
@@ -1191,7 +1221,7 @@ const firstLook = () => !state.groups.size && !state.cats.size && !state.q.trim(
 // families stay the base, with filters too (before, "Sonntags offen" suddenly brought 8,000 shops and doctors)
 const familyLook = () => !state.groups.size && !state.cats.size && !state.q.trim() && !state.onlyPlace && !state.preset;
 function inSelection(p) {
-  if (!ioOk(p) || !areaOk(p) || !kitaShown(p) || !transitShown(p)) return false;
+  if (!ioOk(p) || !areaOk(p) || !kitaShown(p) || !transitShown(p) || !streetShown(p)) return false;
   if (familyLook() && !familyPlace(p)) return false;
   if (!state.groups.size && !state.cats.size) return true;
   if (state.cats.has(p.cat)) return true;
@@ -1419,7 +1449,7 @@ async function renderPanel() {
   else if (v.type === 'draw') body.innerHTML = drawView();
   else if (v.type === 'search') { body.innerHTML = searchView(); if ($('#radMini')) bindAreaMini(); }
   else if (v.type === 'sos') body.innerHTML = sosView(v.kind);
-  else if (v.type === 'events') body.innerHTML = eventsView();
+  else if (v.type === 'events') { body.innerHTML = eventsView(); evStripShow(); }
   else if (['favs', 'me', 'wir', 'person'].includes(v.type)) body.innerHTML = wirRender(v);
   else if (v.type === 'offer') body.innerHTML = offerView(v.id);
   else if (v.type === 'evfilters') body.innerHTML = evFiltersView();
@@ -1596,7 +1626,7 @@ function dogBathLine(p) {
 // families with a dog: one tap tells whether dogs may come (cafés, museums, outings, beaches without a known rule)
 function dogAskHtml(p) {
   if (!hasDog() || dogOf(p) || isDogRun(p) || isPool(p) || DOG_BANS[p.id] || p.f.water_status || p.user) return '';
-  if (!DOG_RUN_EAT.has(p.cat) && groupOf(p).id !== 'entdecken') return '';
+  if (!DOG_RUN_EAT.has(p.cat) && !['entdecken', 'kultur'].includes(groupOf(p).id)) return '';
   if (typeof commMineOf === 'function' && commMineOf(p.id).some(c => c.attrs?.hund)) return '';
   const b = (v, l) => `<button type="button" class="chip" data-dogans="${esc(p.id)}|${v}">${l}</button>`;
   return `<div class="sec"><h4>${tl('Dürfen Hunde hierher?')}</h4><p class="muted text">${tl('Wenn du es weißt, hilf anderen Familien mit Hund.')}</p>
@@ -1879,7 +1909,7 @@ const filterFold = (key, title, chosen, inner) => `<details class="fold ffold" d
 document.addEventListener('toggle', e => { const d = e.target; if (d.matches?.('details[data-ffold]')) d.open ? FOPEN.add(d.dataset.ffold) : FOPEN.delete(d.dataset.ffold); }, true);
 // v1.08: the categories (several possible), their sub-categories and the quick questions sit in the Filter page too, so
 // everything is in one place (Julian, 8 Dec 2026); Termine and Events have their own tab, Suchen keeps its tiles
-const FILTER_CATS = GROUPS.filter(g => !g.offers).map(g => g.id);
+const FILTER_CATS = GROUPS.filter(g => !g.offers && !g.part).map(g => g.id);
 const quickPresets = () => PRESETS.filter(p => !p.quick && (hasDog() || !/hund/.test(p.id)));
 function whatBlock() {
   const pr = state.preset;
@@ -2186,11 +2216,11 @@ const offersBlock = (offers, q = '') => offers.length ? `<div class="sec"><h4>${
 // Nappies: a drugstore is the surest bet, then supermarket, petrol station, pharmacy; a kiosk only maybe (penalty in metres per step)
 const NAPPY_RANK = p => p.cat === 'apotheke' ? 3 : p.tags.has('drogerie') ? 0 : p.tags.has('supermarkt') ? 1 : p.tags.has('tankstelle') ? 2 : p.tags.has('spaeti') ? 4 : 2;
 const SOS = [
-  { id: 'wc', label: tl('Toilette'), title: tl('Nächste Toilette'), icon: 'toilet', color: '#0C8599', test: p => (p.cat === 'wc' || attrVal(p, 'toilette').v === 'yes') && openNow(p) !== false, hint: tl('öffentlich oder im Café') },
-  { id: 'wickeln', label: tl('Wickeltisch'), title: tl('Nächster Wickeltisch'), icon: 'baby', color: '#0CA678', test: p => attrVal(p, 'wickeltisch').v === 'yes' && openNow(p) !== false, hint: tl('sicher bekannte Plätze') },
-  { id: 'windeln', label: tl('Windeln'), title: tl('Windeln: nächster offener Laden'), icon: 'bag', color: '#1971C2', test: p => (p.cat === 'windeln' || p.cat === 'apotheke') && openNow(p) === true, rank: NAPPY_RANK, hint: tl('jetzt geöffnet') },
+  { id: 'wc', label: tl('Toilette'), title: tl('Nächste Toilette'), icon: 'toilet', color: '#1189D3', test: p => (p.cat === 'wc' || attrVal(p, 'toilette').v === 'yes') && openNow(p) !== false, hint: tl('öffentlich oder im Café') },
+  { id: 'wickeln', label: tl('Wickeltisch'), title: tl('Nächster Wickeltisch'), icon: 'baby', color: '#1189D3', test: p => attrVal(p, 'wickeltisch').v === 'yes' && openNow(p) !== false, hint: tl('sicher bekannte Plätze') },
+  { id: 'windeln', label: tl('Windeln'), title: tl('Windeln: nächster offener Laden'), icon: 'cart', color: '#414858', test: p => (p.cat === 'windeln' || p.cat === 'apotheke') && openNow(p) === true, rank: NAPPY_RANK, hint: tl('jetzt geöffnet') },
   // pharmacies: open now or on emergency duty, searched in the whole city (at night the nearest one on duty can be 5 to 8 km away)
-  { id: 'apotheke', label: tl('Apotheke'), title: tl('Nächste offene Apotheke'), icon: 'pill', color: '#E03131', test: p => p.cat === 'apotheke' && openNow(p) === true, all: true, hint: tl('offen oder Notdienst') },
+  { id: 'apotheke', label: tl('Apotheke'), title: tl('Nächste offene Apotheke'), icon: 'pill', color: '#D83131', test: p => p.cat === 'apotheke' && openNow(p) === true, all: true, hint: tl('offen oder Notdienst') },
 ];
 function sosView(kind) {
   const calls = `<div class="calls"><b style="font-family:var(--font-display)">${tl('Medizinischer Notfall')}</b>
@@ -2238,8 +2268,8 @@ const EXAMPLE_EVENTS = [
 // not reset the list); what is remembered lives in store.ev on this device and, with an account, in the account
 // (window.djuuSavePref / window.djuuPrefs, see sync.js). The home postcode of a guest never leaves the device.
 // fmt: Kurs / Gruppe / Treff; reg: '' | 'ohne' | 'mit'; open: folded sections that were opened; today: only today (map card).
-const EV = { page: 'einmalig', mode: '', q: '', when: '7', from: '', to: '', days: new Set(), f: new Set(), topics: new Set(), fmt: new Set(), reg: '', limit: 60, open: new Set(), today: false, menu: null };
-const EV_PAGES = [['einmalig', tl('Einmalig')], ['wiederkehrend', tl('Wiederkehrend')]];
+const EV = { page: 'einmalig', mode: '', q: '', when: '30', start: '', sopen: false, from: '', to: '', days: new Set(), f: new Set(), topics: new Set(), fmt: new Set(), reg: '', limit: 60, open: new Set(), today: false, menu: null };
+const EV_PAGES = [['einmalig', tl('Termine')], ['wiederkehrend', tl('Kurse & Gruppen')]];
 const EV_UNIT = { einmalig: [tl('Termin'), tl('Termine')], wiederkehrend: [tl('Angebot'), tl('Angebote')] };
 const EV_TIME_KEYS = ['vormittag', 'mittag', 'nachmittag', 'abend'];
 store.ev = Object.assign({ mode: '', place: null, placeSet: false, home: null, onlyFit: true, hide: {}, like: {}, days: [], time: [], at: 0 }, store.ev || {});
@@ -2264,7 +2294,7 @@ function rangeOf(id = EV.when) {
   if (id === 'wochenende') return w === 6 ? [t, t] : [addDays(t, 5 - Math.min(w, 5)), addDays(t, 6 - w)];
   if (id === 'woche') return [t, addDays(t, 6 - w)];
   if (id === '7') return [t, addDays(t, 6)];
-  if (id === '30') return [t, addDays(t, 29)];
+  if (id === '30') { const s = EV.start ? new Date(EV.start + 'T00:00') : t; return [s > t ? s : t, addDays(t, 29)]; } // from the day tapped in the strip
   if (id === 'datum' && (EV.from || EV.to)) {
     // "bis" alone counts from today; "bis" before "von" is one day
     const a0 = EV.from ? new Date(EV.from + 'T00:00') : t, a = a0 < t ? t : a0;
@@ -2342,9 +2372,9 @@ const itemLabel = l => typeof l === 'function' ? l() : l;
 const sectionOn = sec => !sec.show || sec.show();
 const itemOn = it => !it[3] || it[3]();
 const TOPIC_FAMILIES = [
-  [tl('Vorlesen & Theater'), 'book', '#D6336C', ['lesen', 'theater']],
-  [tl('Spielen & Bewegung'), 'blocks', '#0E8F84', ['krabbelgruppe', 'spiele', 'pekip', 'sport', 'schwimmen']],
-  [tl('Kreativ, Musik & Wissen'), 'scissors', '#CC6A00', ['kreativ', 'musik', 'wissen', 'kochen']],
+  [tl('Vorlesen & Theater'), 'book', '#242BA9', ['lesen', 'theater']],
+  [tl('Spielen & Bewegung'), 'blocks', '#099B8C', ['krabbelgruppe', 'spiele', 'pekip', 'sport', 'schwimmen']],
+  [tl('Kreativ, Musik & Wissen'), 'scissors', '#D37A05', ['kreativ', 'musik', 'wissen', 'kochen']],
   [tl('Für Eltern'), 'people', '#6B4EE6', ['beratung', 'eltern_cafe', 'babymassage', 'geburtsvorbereitung', 'rueckbildung', 'eltern_thema', 'erste_hilfe']],
   [tl('Feste & Märkte'), 'star', '#B07D00', ['feste', 'flohmarkt']],
 ];
@@ -2378,7 +2408,7 @@ function offerText(o) {
 const EVB = new Map();
 function evBase(raw = false, skipPlace = false) {
   const A = skipPlace || raw ? null : evArea();
-  const key = [raw, skipPlace, EV.page, raw ? '' : [EV.when, EV.from, EV.to, [...EV.days].join(), EV.q, EV.today].join('|'),
+  const key = [raw, skipPlace, EV.page, raw ? '' : [EV.when, EV.start, EV.from, EV.to, [...EV.days].join(), EV.q, EV.today].join('|'),
     A ? [A.mode, A.km, A.c, A.d && [...A.d].join()].join('|') : '', Math.floor(Date.now() / 6e4), OFFERS.length, store.events.length].join('~');
   if (EVB.has(key)) return EVB.get(key);
   const t = today0(), r = raw ? null : rangeOf(), p = EV.page, card = cardPage(), tomorrow = addDays(t, 1), win = (card ? 120 : 56) * 864e5;
@@ -2522,15 +2552,6 @@ function seriesText(g) {
   for (const [d, o] of items.slice(0, 3)) { const l = fmtDay(d), last = parts[parts.length - 1]; if (last && last.l === l) last.t.push(o.time_from || ''); else parts.push({ l, t: [o.time_from || ''] }); }
   return `${tl('{n} Termine', { n: nf.format(n) })}: ${parts.map(x => `${x.l} ${x.t.filter(Boolean).join(', ')}`.trim()).join(' · ')}${n > 3 ? ' …' : ''}`;
 }
-// Highlights der Woche: up to 5 of the next 7 days, Djuu-Tipps first, then rare, fitting, near and weekend ones
-function evHighlights(X) {
-  const rows = evWith({ when: '7', q: '' }, () => evResults());
-  const gs = evGroups(rows, X).map(g => ({ ...g, h: (g.o.tip ? 10 : 0) + 2.4 / seriesN(g.o) + g.sc + ([5, 6].includes(dayIdx(g.d)) ? 0.5 : 0) }));
-  return gs.sort((a, b) => b.h - a.h).slice(0, 5);
-}
-const hlHtml = gs => gs.length < 2 ? '' : `<div class="sec evhl"><h4>${svg('star')}${tl('Highlights der Woche')}</h4><div class="hlrow">${gs.map(g => `<button type="button" class="hlcard${g.o.tip ? ' tip' : ''}" ${g.items.length > 1 ? `data-evseries="${esc(crossKey(g.o))}"` : `data-offer="${esc(g.o.id)}"`}>
-    <b>${esc(titleOf(g.o))}</b><span>${esc(fmtDay(g.d))}${g.o.time_from ? ' · ' + esc(g.o.time_from) : ''}${g.items.length > 1 ? ' · ' + esc(tl('{n} Termine', { n: g.items.length })) : ''}</span><span class="v">${esc(g.o.venue || '')}</span>${g.o.tip ? `<span class="tipline">${svg('star', '')}${tl('Djuu-Tipp')}</span>` : ''}</button>`).join('')}</div></div>`;
-
 // ---------- remembered settings ----------
 EV.place = { mode: 'all', districts: new Set(), km: 5, gps: null, placeId: null };
 EV.placeTab = ''; // the tab of the Ort control that is open ('' = the one in use)
@@ -2570,64 +2591,83 @@ function adoptEvPrefs() {
 // after a change of settings: lists and counts follow
 function afterEvChange() { EVB.clear(); TODAY_C.key = ''; if (['events', 'evsettings', 'evseries', 'evfilters', 'evplace', 'offer'].includes(view().type)) renderPanel(); }
 function evActiveCount() {
-  let n = (cardPage() ? EV.days.size + EV.fmt.size + (EV.today ? 1 : 0) : (EV.when && EV.when !== '7' ? 1 : 0)) + EV.topics.size + (EV.reg ? 1 : 0) + (EV.place.mode !== 'all' ? 1 : 0);
+  let n = (cardPage() ? EV.days.size + EV.fmt.size + (EV.today ? 1 : 0) : (EV.when && EV.when !== '30' ? 1 : 0)) + EV.topics.size + (EV.reg ? 1 : 0) + (EV.place.mode !== 'all' ? 1 : 0);
   for (const sec of EV_SECTIONS) if (sectionOn(sec)) n += sec.items.filter(it => EV.f.has(it[0]) && itemOn(it)).length;
   return n;
 }
 
 // ---------- the page ----------
-const WHEN_CHIPS = [['heute', tl('Heute')], ['morgen', tl('Morgen')], ['wochenende', tl('Wochenende')], ['7', tl('7 Tage')], ['30', tl('30 Tage')]];
+const WHEN_CHIPS = [['heute', tl('Heute')], ['morgen', tl('Morgen')], ['wochenende', tl('Wochenende')]]; // without one: the next 30 days, from the day in the strip
 function eventsView() {
   adoptEvPrefs();
-  const nf_ = evActiveCount(), mode = evMode(), r = rangeOf();
-  const dateChip = !cardPage() && EV.when === 'datum' && r ? `<button type="button" class="chip on" data-evwhen="datum" aria-pressed="true" aria-label="${tl('Zeitraum entfernen')}">${svg('cal')}${esc(rangeText(r))} ${svg('close')}</button>` : '';
-  const quick = cardPage()
-    ? `<div class="row evquick">${EV.today ? `<button type="button" class="chip on" data-evtodayx="1" aria-label="${tl('Nur heute entfernen')}">${svg('check')}${tl('Nur heute')} ${svg('close')}</button>` : ''}${FORMATS.map(([id, l]) => `<button type="button" class="chip${EV.fmt.has(id) ? ' on' : ''}" data-evfmt="${id}" aria-pressed="${EV.fmt.has(id)}">${EV.fmt.has(id) ? svg('check') : ''}${l}</button>`).join('')}${EV.reg ? `<button type="button" class="chip on" data-evreg="alle" aria-label="${tl('Anmeldung: Auswahl entfernen')}">${svg('check')}${EV.reg === 'ohne' ? tl('Ohne Anmeldung') : tl('Mit Anmeldung')} ${svg('close')}</button>` : ''}</div>`
-    : `<div class="row evquick">${WHEN_CHIPS.map(([id, l]) => `<button type="button" class="chip${EV.when === id ? ' on' : ''}" data-evwhen="${id}" aria-pressed="${EV.when === id}">${EV.when === id ? svg('check') : ''}${l}</button>`).join('')}${dateChip}</div>`;
-  const modes = `<div class="segs evmode" role="tablist" aria-label="${tl('Ansicht')}">${[['fuer', tl('Für euch')], ['alle', tl('Alle')]].map(([id, l]) => `<button type="button" role="tab" aria-selected="${mode === id}" class="${mode === id ? 'on' : ''}" data-evmode="${id}">${l}</button>`).join('')}</div>`;
-  const where = mode === 'fuer' ? evStatusHtml() : `<button type="button" class="placechip" data-open="evplace">${svg('pin')}<span>${esc(evPlaceLabel())}</span><small>${tl('Ändern')}</small></button>`;
-  // compact: title, the two pages, Für euch / Alle with its line, search and filter, quick chips – then the first event
+  const n = evActiveCount(), r = rangeOf();
+  const tabs = `<div class="segs" role="tablist" aria-label="${tl('Ansicht')}">${EV_PAGES.map(([id, l]) => `<button type="button" role="tab" aria-selected="${EV.page === id}" class="${EV.page === id ? 'on' : ''}" data-evpage="${id}">${l}</button>`).join('')}</div>`;
+  const x = (attr, label, aria) => `<button type="button" class="chip on" ${attr} aria-label="${aria}">${esc(label)} ${svg('close')}</button>`;
+  // below the strip only what narrows the list: a chosen time (Heute, Wochenende, dates), on Kurse & Gruppen the kinds
+  const chips = cardPage()
+    ? (EV.today ? x('data-evtodayx="1"', tl('Nur heute'), tl('Nur heute entfernen')) : '') + FORMATS.map(([id, l]) => `<button type="button" class="chip${EV.fmt.has(id) ? ' on' : ''}" data-evfmt="${id}" aria-pressed="${EV.fmt.has(id)}">${EV.fmt.has(id) ? svg('check') : ''}${l}</button>`).join('')
+      + (EV.reg ? x('data-evreg="alle"', EV.reg === 'ohne' ? tl('Ohne Anmeldung') : tl('Mit Anmeldung'), tl('Anmeldung: Auswahl entfernen')) : '')
+    : EV.when !== '30' && r ? x(`data-evwhen="${EV.when}"`, (WHEN_CHIPS.find(c => c[0] === EV.when) || [0, rangeText(r)])[1], tl('Zeitraum entfernen')) : '';
+  const round = (attr, icon, label, badge = '') => `<button type="button" class="round evbtn" ${attr} aria-label="${label}">${svg(icon)}${badge}</button>`;
   return `<div class="ph evhead"><h2>${tl('Termine')}</h2>
-      <button type="button" class="pillbtn" data-evmap="1">${svg('map')}${tl('Karte')}</button></div>
-    <div class="evtabs two" role="tablist">${EV_PAGES.map(([id, l]) => `<button type="button" role="tab" aria-selected="${EV.page === id}" class="${EV.page === id ? 'on' : ''}" data-evpage="${id}">${l}</button>`).join('')}</div>
-    ${modes}${where}
-    <div class="evbar"><label class="evsearch">${svg('search')}<input id="evQ" type="search" placeholder="${tl('Suchen')}" value="${esc(EV.q)}" autocomplete="off" aria-label="${tl('Termine durchsuchen')}"></label>
-      <button type="button" class="evfilterbtn${nf_ ? ' on' : ''}" data-open="evfilters">${svg('filter')}${tl('Filter')}${nf_ ? ` <span class="count">${nf_}</span>` : ''}</button></div>
-    ${quick}
+      ${round(`data-evq="1" aria-expanded="${EV.sopen}"`, 'search', tl('Termine durchsuchen'))}${round('data-open="evfilters"', 'sliders', n ? tl('Filter, {n} aktiv', { n }) : tl('Filter'), n ? `<span class="pallina sun">${n}</span>` : '')}${round('data-evmap="1"', 'map', tl('Auf der Karte zeigen'))}</div>
+    ${EV.sopen || EV.q ? `<label class="evsearch">${svg('search')}<input id="evQ" type="search" placeholder="${tl('Suchen')}" value="${esc(EV.q)}" autocomplete="off" aria-label="${tl('Termine durchsuchen')}"></label>` : ''}
+    ${tabs}${cardPage() ? '' : evStripHtml()}
+    <button type="button" class="evwho" data-evsettings="1">${svg('people')}<span>${esc(evWhoText())}</span>${svg('down')}</button>
+    ${chips ? `<div class="fgrid evchips">${chips}</div>` : ''}
     <div id="evList">${evListHtml()}</div>
-    <button type="button" class="btn" data-addevent="1" style="margin-top:14px">${svg('plus')}${tl('Veranstaltung eintragen')}</button>
-    <p class="note">${tl('Quellen: Eltern-Kind-Zentren, Elternschulen, Familienbildung, Bücherhallen, Bäderland u. a. Anmeldung immer beim Anbieter.')}</p>`;
+    <button type="button" class="btn wide" data-addevent="1">${svg('plus')}${tl('Veranstaltung eintragen')}</button>
+    <p class="note">${DATA_AT.offers ? `${esc(tl('Termine {when} aktualisiert', { when: freshText() }))}. ` : ''}${tl('Quellen: Eltern-Kind-Zentren, Elternschulen, Familienbildung, Bücherhallen, Bäderland u. a. Anmeldung immer beim Anbieter.')}</p>`;
 }
-// "Für Mia (2 J.) · bis 5 km von Zuhause · Ändern"
-function evStatusHtml() {
-  if (!canPersonal()) return `<button type="button" class="evstatus" data-evsettings="1">${svg('people')}<span>${tl('Für euch: Kinder im Wir oder ein Zuhause eintragen')}</span><small>${tl('Ändern')}</small></button>`;
-  const parts = [store.ev.onlyFit && kidsKnown() ? tl('Für {names}', { names: fitNames() }) : store.ev.onlyFit && store.profile.expecting ? tl('Für werdende Eltern') : tl('Für euch'), evAreaText()];
-  const H = store.ev.hide, nh = H.topics.length + H.providers.length + H.series.length;
-  if (nh) parts.push(tl('{n} ausgeblendet', { n: nh }));
-  return `<button type="button" class="evstatus" data-evsettings="1">${svg('people')}<span>${esc(parts.join(' · '))}</span><small>${tl('Ändern')}</small></button>`;
+// the next 30 days in one row to swipe: up to three dots say how much there is; a tap lists from that day on
+function evDayCounts() {
+  return evWith({ when: '30', start: '' }, () => {
+    const t = today0(), days = Array.from({ length: 30 }, (_, i) => addDays(t, i)), n = new Map(days.map(d => [ymd(d), 0]));
+    for (const [first, o] of evResults()) for (const d of days) if (+d === +first || (d > first && occursOn(o, d))) n.set(ymd(d), n.get(ymd(d)) + 1);
+    return n;
+  });
+}
+function evStripHtml() {
+  const t = today0(), n = evDayCounts(), r = EV.when === '30' ? null : rangeOf(), first = [...n].find(([, c]) => c), on = EV.start || (first ? first[0] : ymd(t));
+  return `<div class="evstrip" role="group" aria-label="${tl('Tag wählen')}">${[...n].map(([k, c]) => { const d = new Date(k + 'T00:00'), sel = r ? d >= r[0] && d <= r[1] : k === on;
+    return `<button type="button" class="${sel ? 'on' : ''}${c ? '' : ' no'}" data-evstart="${k}" aria-pressed="${sel}" aria-label="${esc(fmtLong(d))}, ${c} ${tl('Termine')}"><small>${+d === +t ? tl('Heute') : WD[dayIdx(d)]}</small>${d.getDate()}<i aria-hidden="true">${'•'.repeat(c > 5 ? 3 : c > 2 ? 2 : c ? 1 : 0)}</i></button>`; }).join('')}</div>`;
+}
+// after every render: the chosen day stays in sight
+function evStripShow() {
+  const s = $('.evstrip'), b = s && s.querySelector('.on'); if (!s) return;
+  s.scrollLeft = EV.sx || 0;
+  if (b) { const x = b.offsetLeft - s.offsetLeft; if (x < s.scrollLeft || x + b.offsetWidth > s.scrollLeft + s.clientWidth) s.scrollLeft = x - 16; }
+}
+document.addEventListener('scroll', e => { if (e.target.classList?.contains('evstrip')) EV.sx = e.target.scrollLeft; }, true);
+// "Für Mia und Tom · 5 km um Zuhause" or "Alle · Ganz Hamburg": one line, a tap changes it
+function evWhoText() {
+  const names = familyAges().filter(k => k.months >= 0).map(k => k.name), list = names.length > 1 ? names.slice(0, -1).join(', ') + ' ' + tl('und') + ' ' + names[names.length - 1] : names[0];
+  if (!canPersonal()) return `${tl('Alle')} · ${evAreaText()}`;
+  return `${!forYou() ? tl('Alle') : !store.ev.onlyFit ? tl('Für euch') : list ? tl('Für {names}', { names: list }) : store.profile.expecting ? tl('Für werdende Eltern') : tl('Für euch')} · ${evAreaText()}`;
 }
 function evAreaText() {
   const A = evArea();
-  if (A.mode === 'radius') return EV.place.mode === 'radius' && EV.place.gps ? tl('bis {km} vom Standort', { km: kmText(A.km) }) : tl('bis {km} von {place}', { km: kmText(A.km), place: homeOf()?.name || tl('Zuhause') });
+  if (A.mode === 'radius') return EV.place.mode === 'radius' && EV.place.gps ? tl('{km} um dich', { km: kmText(A.km) }) : tl('{km} um {place}', { km: kmText(A.km), place: homeOf()?.name || tl('Zuhause') });
   if (A.mode === 'districts') return evPlaceLabel();
   if (A.mode === 'online') return tl('Online');
-  return tl('ganz Hamburg');
+  return tl('Ganz Hamburg');
 }
 function evListHtml() {
   const fy = forYou(), list = evResults(), t = today0(), r = rangeOf();
-  const fresh = DATA_AT.offers ? ` · <span class="freshinline">${svg('check')}${esc(tl('{when} aktualisiert', { when: freshText() }))}</span>` : '';
   const hol = cardPage() && schoolHoliday(r?.[0] || t);
-  let body, count = list.length;
+  let body;
+  // the tapped day has nothing: say so, the next days follow
+  const none = !cardPage() && EV.when === '30' && EV.start && list.length && !list.some(([d]) => ymd(d) === EV.start) ? `<h4 class="dayhead">${esc(dayHead(new Date(EV.start + 'T00:00')))}</h4><p class="muted text">${tl('An diesem Tag ist nichts dabei.')}</p>` : '';
   if (fy) {
-    const X = evCtx(), gs = evGroups(list, X);
-    if (cardPage()) gs.sort((a, b) => b.sc - a.sc || a.d - b.d); else gs.sort((a, b) => a.d - b.d || b.sc - a.sc);
-    // highlights only when the list is long enough to need them; what they show is left out of the list below (never twice)
-    const hl = !cardPage() && !EV.q && gs.length > 6 ? evHighlights(X) : [], hk = new Set(hl.map(g => crossKey(g.o)));
-    const rest = hk.size ? gs.filter(g => !hk.has(crossKey(g.o))) : gs, shown = rest.slice(0, EV.limit);
-    count = gs.length; // one entry per series, as shown
+    const X = evCtx();
+    // what takes place on the tapped day comes first with all its entries, then every other series once
+    const day = !cardPage() && EV.start ? list.filter(([d]) => ymd(d) === EV.start) : [], dk = new Set(day.map(x => crossKey(x[1])));
+    const gs = day.length ? evGroups(day, X).concat(evGroups(list.filter(x => !dk.has(crossKey(x[1]))), X)) : evGroups(list, X);
+    if (cardPage()) gs.sort((a, b) => b.sc - a.sc || a.d - b.d); else gs.sort((a, b) => a.d - b.d || timeKey(a.o) - timeKey(b.o) || b.sc - a.sc);
+    const shown = gs.slice(0, EV.limit);
     const alle = evWith({ mode: 'alle' }, () => evResults().length);
-    body = hlHtml(hl) + (gs.length ? (cardPage() ? `<ol class="list evcards">${shown.map(g => evCardHtml(g.o, g.d, g)).join('')}</ol>` : groupDayList(shown))
-      + (rest.length > EV.limit ? `<button type="button" class="more" data-emore="1">${tl('Mehr anzeigen')}</button>` : '')
+    body = (gs.length ? (cardPage() ? `<ol class="list evbox">${shown.map(g => evCardHtml(g.o, g.d, g)).join('')}</ol>` : groupDayList(shown))
+      + (gs.length > EV.limit ? `<button type="button" class="more" data-emore="1">${tl('Mehr anzeigen')}</button>` : '')
       : `<div class="empty"><b>${tl('Für euch ist hier gerade nichts dabei.')}</b>${tl('Probier eine längere Zeit, ein größeres Gebiet oder „Alle“.')}</div>`)
       + (alle > list.length ? `<button type="button" class="btn wide evall" data-evmode="alle">${tl('Alle {n} {unit} zeigen', { n: nf.format(alle), unit: unitOf(alle) })}</button>` : '');
   } else {
@@ -2636,8 +2676,7 @@ function evListHtml() {
     list.sort((a, b) => undated(a[1]) - undated(b[1]) || byDayTime(a, b) || near(a[1]) - near(b[1])); // without known dates: last
     // Wiederkehrend: the same offer at the same place at several times is one card with its times in one line
     const cards = cardPage() ? alleCards(list) : null, n = cards ? cards.length : list.length;
-    count = n;
-    body = list.length ? (cards ? `<ol class="list evcards">${cards.slice(0, EV.limit).map(g => evCardHtml(g.o, g.d, g.times ? g : undefined)).join('')}</ol>` : dayListHtml(list.slice(0, EV.limit)))
+    body = list.length ? (cards ? `<ol class="list evbox">${cards.slice(0, EV.limit).map(g => evCardHtml(g.o, g.d, g.times ? g : undefined)).join('')}</ol>` : dayListHtml(list.slice(0, EV.limit)))
       + (n > EV.limit ? `<button type="button" class="more" data-emore="1">${tl('Mehr anzeigen')}</button>` : '')
       : `<div class="empty"><b>${OFFERS.length ? tl('Nichts gefunden.') : tl('Noch keine Termine geladen.')}</b>${OFFERS.length ? tl('Probier eine andere Suche oder weniger Filter.') : ''}</div>`;
     const H = store.ev.hide, nh = H.topics.length + H.providers.length + H.series.length;
@@ -2646,14 +2685,13 @@ function evListHtml() {
   // today's groups and courses on the Heute page (the map card counts the same)
   const wkToday = !cardPage() && EV.when === 'heute' ? evWith({ page: 'wiederkehrend', today: true }, () => evResults().length) : 0;
   // the first event comes right after one count line; the holiday card waits at the end of the list
-  return `<p class="evcount">${nf.format(count)} ${unitOf(count)}${fresh}</p>
-    ${hol ? `<p class="note" style="margin:0 0 10px">${esc(hol)}${tl(': Viele Kurse pausieren, bitte beim Anbieter nachsehen.')}</p>` : ''}
+  return `${hol ? `<p class="note" style="margin:0 0 10px">${esc(hol)}${tl(': Viele Kurse pausieren, bitte beim Anbieter nachsehen.')}</p>` : ''}
     ${wkToday ? `<button type="button" class="foldrow" data-evtoday="1">${svg('repeat')}<span>${esc(wkToday === 1 ? tl('Heute außerdem: 1 Gruppe oder Kurs') : tl('Heute außerdem: {n} Gruppen und Kurse', { n: nf.format(wkToday) }))}</span>${svg('next')}</button>` : ''}
-    ${body}
+    ${none}${body}
     ${cardPage() ? '' : ferienCard(14, true)}
     ${[...evMissing()].map(([label, items]) => { const open = EV.open.has(label); items.sort(byDayTime);
       return `<div class="sec missing"><button type="button" class="foldrow" data-evfold="${esc(label)}" aria-expanded="${open}"><span>${esc((FOLD_TEXT[label] || (n => `${label} (${n})`))(items.length))}</span>${svg(open ? 'up' : 'next')}</button>
-      ${open ? (cardPage() ? `<ol class="list evcards">${items.slice(0, 60).map(([d, o]) => evCardHtml(o, d)).join('')}</ol>` : dayListHtml(items.slice(0, 60))) + (items.length > 60 ? `<p class="note">${tl('und {n} weitere', { n: nf.format(items.length - 60) })}</p>` : '') : ''}</div>`; }).join('')}`;
+      ${open ? (cardPage() ? `<ol class="list evbox">${items.slice(0, 60).map(([d, o]) => evCardHtml(o, d)).join('')}</ol>` : dayListHtml(items.slice(0, 60))) + (items.length > 60 ? `<p class="note">${tl('und {n} weitere', { n: nf.format(items.length - 60) })}</p>` : '') : ''}</div>`; }).join('')}`;
 }
 // Alle › Wiederkehrend: one card per offer and place, its times in one line ("Mi 09:30, 11:00 · Do 10:00"); list order kept
 function alleCards(list) {
@@ -2677,7 +2715,7 @@ function groupDayList(gs) {
   let out = '', cur = null;
   for (const g of gs) {
     const k = ymd(g.d);
-    if (k !== cur) { out += `${cur ? '</ol>' : ''}<h4 class="dayhead">${esc(dayHead(g.d))}</h4><ol class="list">`; cur = k; }
+    if (k !== cur) { out += `${cur ? '</ol>' : ''}<h4 class="dayhead">${esc(dayHead(g.d))}</h4><ol class="list evbox">`; cur = k; }
     out += evRowHtml(g.o, g.d, g);
   }
   return cur ? out + '</ol>' : '';
@@ -2694,56 +2732,42 @@ function evPlaceLabel() {
 function evPlaceView() {
   return `${head(tl('Wo'))}${evPlaceHtml(false)}${evSheetFoot()}`;
 }
-// tags under a title: age, recurring, registration, price, status
+// the line under an event: free or status first, then how far and for whom (v1.14: one line instead of many chips)
 const soonOffer = o => { const d = nextAfterNow(o); return !!d && d - Date.now() < 3 * 864e5; };
-function evTags(o, withRecurring, why) {
-  const kids = whoTag(o);
-  const fits = !why?.length && offerFits(o) === true; // in Für euch the reason line says it (and "neu")
-  return [fits && `<span class="fitchip">${tl('passt zu euch')}</span>`,
-    isNewOffer(o) && !why?.includes(tl('neu')) && `<span class="tag new">${tl('neu')}</span>`,
-    o.status === 'ausgebucht' && `<span class="tag reg">${tl('Ausgebucht')}</span>`,
-    kids && `<span>${esc(kids)}</span>`,
-    withRecurring && isRecurring(o) && `<span class="tag rec">${svg('repeat')}${o.kind === 'kurs' ? tl('Kurs') : tl('Gruppe')} · ${esc(rhythmText(o))}</span>`,
-    started(o) && `<span class="tag">${esc(tl('läuft seit {date}', { date: fmtD(new Date(o.start_date + 'T00:00')) }))}</span>`,
-    rolling(o) ? `<span class="tag ok">${svg('check')}${tl('Einstieg jederzeit')}</span>` : o.registration === 'offen' && `<span class="tag ok">${svg('check')}${tl('ohne Anmeldung')}</span>`,
-    o.registration === 'nötig' && `<span class="tag reg">${svg('edit')}${tl('Anmeldung nötig')}</span>`,
-    o.registration === 'Warteliste' && `<span class="tag reg">${tl('Warteliste')}</span>`,
-    o.registration === 'Tickets' && `<span>${tl('Tickets')}</span>`,
-    o.online && `<span class="tag ok">${tl('Online')}</span>`,
-    o.free === 1 && `<span>${tl('kostenlos')}</span>`, dogChip(offerDog(o)),
-    !o.online && soonOffer(o) && liftWarn(offerPos(o)) && liftWarnChip()].filter(Boolean).join('');
+function evFacts(o, from) {
+  const c = from || evArea().c || radiusOrigin() || meHere(), p = offerPos(o), who = whoTag(o);
+  return [o.status === 'ausgebucht' ? `<em class="bad">${tl('Ausgebucht')}</em>` : o.registration === 'Warteliste' ? `<em class="warn">${tl('Warteliste')}</em>` : '',
+    o.free === 1 && `<em>${tl('kostenlos')}</em>`, o.online && `<em>${tl('Online')}</em>`,
+    c && p && !o.online && esc(fmtDist(dist(c, p))), who && esc(who === tl('für alle Altersgruppen') ? tl('jedes Alter') : who),
+    o.registration === 'nötig' && tl('Anmeldung nötig'), o.registration === 'Tickets' && tl('Tickets'),
+    !forYou() && offerFits(o) === true && `<em>${tl('passt zu euch')}</em>`,
+    started(o) && esc(tl('läuft seit {date}', { date: fmtD(new Date(o.start_date + 'T00:00')) }))].filter(Boolean).join(' · ');
 }
+const evExtra = o => [dogChip(offerDog(o)), !o.online && soonOffer(o) && liftWarn(offerPos(o)) && liftWarnChip()].filter(Boolean).join('');
+const evTitle = o => `<h3>${o.tip ? `<span class="evstar" title="${tl('Djuu-Tipp')}">${svg('star', '')}<span class="sr">${tl('Djuu-Tipp')}</span></span>` : ''}${esc(titleOf(o))}</h3>`;
 const timeRange = o => o.time_from ? `${o.time_from}${o.time_to ? '–' + o.time_to : ''}` : '';
-const evMenuBtn = o => o.id ? `<button type="button" class="evmenubtn" data-evmenu="${esc(o.id)}" aria-label="${tl('Mehr Möglichkeiten')}">${svg('more')}</button>` : '';
 // one row in a day list (Einmalig, Gemerkt); g = its series in Für euch (reason line, other dates)
 function evRowHtml(o, d, g, opts = {}) {
-  const fam = topicFam(o.topic), tags = evTags(o, true, g?.why), multi = g && g.items.length > 1;
-  const dx = opts.from && offerPos(o) ? ' · ' + fmtDist(dist(opts.from, offerPos(o))) : g ? '' : evDistText(o);
+  const multi = g && g.items.length > 1, extra = evExtra(o);
   const inner = `<span class="evtime">${o.time_from ? esc(o.time_from) : `<small>${tl('ganztags')}</small>`}</span>
-    <span><h3>${esc(titleOf(o))}</h3><span class="meta"><span class="ticon" style="--c:${fam[2]}">${svg(fam[1])}</span>${esc(TOPIC_LABEL[o.topic] || tl('Angebot'))}${o.venue ? ' · ' + esc(o.venue) : ''}${dx}</span>
-    ${g?.why?.length ? `<span class="why">${esc(g.why.join(' · '))}</span>` : ''}${multi ? `<span class="serline">${svg('repeat')}${esc(seriesText(g))}</span>` : ''}
-    ${tags ? `<span class="mini">${tags}</span>` : ''}</span>`;
+    <span>${evTitle(o)}<span class="evvenue">${esc(o.venue || TOPIC_LABEL[o.topic] || tl('Angebot'))}</span><span class="evfacts">${evFacts(o, opts.from)}</span>
+    ${multi ? `<span class="serline">${svg('repeat')}${g.items.length === 2 ? tl('+1 weiterer Termin') : tl('+{n} weitere Termine', { n: g.items.length - 1 })}</span>` : ''}${extra ? `<span class="mini">${extra}</span>` : ''}</span>`;
   const act = multi ? `data-evseries="${esc(crossKey(o))}"` : `data-offer="${esc(o.id)}"`;
-  return o.id ? `<li class="offrow hasmenu"><button type="button" class="item evrow" ${act}>${inner}</button>${saveBtn(o)}${evMenuBtn(o)}</li>` : `<li><div class="item evrow">${inner}</div></li>`;
+  return o.id ? `<li class="offrow"><button type="button" class="item evrow" ${act}>${inner}</button>${saveBtn(o)}</li>` : `<li><div class="item evrow">${inner}</div></li>`;
 }
-// one card on the Wiederkehrend page
+// one row on the page Kurse & Gruppen: the topic, when it meets, where
 function evCardHtml(o, nd, g) {
   const fam = topicFam(o.topic), time = timeRange(o), multi = g && g.items.length > 1;
-  const rd = rhythmText(o), un = undated(o);
-  const rec = isRecurring(o) ? `${rd.charAt(0).toUpperCase() + rd.slice(1)}${time ? ' · ' + time : ''}`
+  const rd = rhythmText(o), un = undated(o), rep = isRecurring(o) && repeatOf(o) === 'weekly';
+  const rec = isRecurring(o) ? `${rd.charAt(0).toUpperCase() + rd.slice(1)}${time ? ' · ' + time : ''}${!rep && nd ? ' · ' + tl('nächstes Mal {date}', { date: fmtShort(nd) }) : ''}`
     : un ? (o.schedule ? tl('Laut Anbieter: {text}', { text: o.schedule }) : tl('Termine beim Anbieter'))
     : o.start_date && o.end_date && o.start_date !== o.end_date ? `${fmtShort(new Date(o.start_date + 'T00:00'))} ${tl('bis')} ${fmtShort(new Date(o.end_date + 'T00:00'))}${time ? ' · ' + time : ''}`
-    : `${tl('Einmal')}${time ? ' · ' + time : ''}`;
+    : `${fmtShort(nd)}${time ? ' · ' + time : ''}`;
   const act = multi ? `data-evseries="${esc(crossKey(o))}"` : `data-offer="${esc(o.id)}"`;
-  return `<li class="offrow hasmenu"><button type="button" class="evcard" ${act}>
-      <span class="evicon" style="--c:${fam[2]}">${svg(fam[1])}</span>
-      <span class="evcbody"><h3>${esc(titleOf(o))}</h3><span class="meta">${esc(TOPIC_LABEL[o.topic] || tl('Angebot'))}${o.venue ? ' · ' + esc(o.venue) : ''}${g ? '' : evDistText(o)}</span>
-        ${g?.why?.length ? `<span class="why">${esc(g.why.join(' · '))}</span>` : ''}
-        <span class="rec">${svg('repeat')}${esc(rec)}</span>
-        ${multi && !g.times ? `<span class="serline">${esc(seriesText(g))}</span>` : ''}
-        ${un ? '' : `<span class="next">${tl('Nächster Termin:')} ${esc(fmtShort(nd))}${o.sessions > 1 ? ` · ${tl('{n} Termine', { n: o.sessions })}` : ''}</span>`}
-        ${g?.times ? `<span class="serline">${svg('clock')}${esc(g.times)}</span>` : ''}
-        <span class="mini">${evTags(o, false, g?.why)}</span></span></button>${saveBtn(o)}${evMenuBtn(o)}</li>`;
+  const extra = evExtra(o);
+  return `<li class="offrow"><button type="button" class="item evrow course" ${act}><span class="evicon" style="--c:${fam[2]}">${svg(fam[1])}</span>
+      <span>${evTitle(o)}<span class="evrec">${esc(g?.times || rec)}</span><span class="evvenue">${esc(o.venue || TOPIC_LABEL[o.topic] || tl('Angebot'))}</span><span class="evfacts">${evFacts(o)}</span>
+      ${multi && !g.times ? `<span class="serline">${svg('repeat')}${esc(seriesText(g))}</span>` : ''}${extra ? `<span class="mini">${extra}</span>` : ''}</span></button>${saveBtn(o)}</li>`;
 }
 // all dates of one series (same provider and title), nearest venue first in its day
 function evSeriesView(key) {
@@ -2754,8 +2778,8 @@ function evSeriesView(key) {
   const who = [o.provider, venues > 1 ? tl('an {v} Orten', { v: venues }) : o.venue].filter(Boolean).join(' · ');
   return `${head(esc(titleOf(o)))}${who ? `<p class="text">${esc(who)}</p>` : ''}
     <div class="acts"><button type="button" class="act" data-evmenu="${esc(o.id)}">${svg('more')}${tl('Mehr Möglichkeiten')}</button></div>
-    ${o.kind === 'termin' ? (() => { let out = '', cur = null; for (const [d, x] of list.slice(0, 120)) { const k = ymd(d); if (k !== cur) { out += `${cur ? '</ol>' : ''}<h4 class="dayhead">${esc(dayHead(d))}</h4><ol class="list">`; cur = k; } out += evRowHtml(x, d, null, { from: X.c }); } return cur ? out + '</ol>' : ''; })()
-      : `<ol class="list evcards">${list.slice(0, 120).map(([d, x]) => evCardHtml(x, d)).join('')}</ol>`}`;
+    ${o.kind === 'termin' ? (() => { let out = '', cur = null; for (const [d, x] of list.slice(0, 120)) { const k = ymd(d); if (k !== cur) { out += `${cur ? '</ol>' : ''}<h4 class="dayhead">${esc(dayHead(d))}</h4><ol class="list evbox">`; cur = k; } out += evRowHtml(x, d, null, { from: X.c }); } return cur ? out + '</ol>' : ''; })()
+      : `<ol class="list evbox">${list.slice(0, 120).map(([d, x]) => evCardHtml(x, d)).join('')}</ol>`}`;
 }
 
 // ---------- the "…" menu: Merken, Mehr wie das, hide a series, a provider or a topic ----------
@@ -2799,23 +2823,24 @@ function evLike() {
 
 // ---------- Termine-Einstellungen: Standard-Ansicht, Gebiet, Alter, Ausgeblendet, Mehr wie das ----------
 function evSettingsView() {
-  const s = store.ev, H = s.hide, L = s.like, mode = s.mode || (canPersonal() ? 'fuer' : 'alle'), kids = familyAges().filter(k => k.months >= 0);
+  const s = store.ev, H = s.hide, L = s.like, mode = evMode(), kids = familyAges().filter(k => k.months >= 0);
   const guest = typeof auth === 'undefined' || !auth?.family;
   const chips = (list, kind, label = x => x) => list.map((x, i) => `<button type="button" class="chip on" data-evunhide="${kind}|${i}" aria-label="${esc(label(x))} ${tl('entfernen')}">${esc(label(x))} ${svg('close')}</button>`).join('');
   const group = (title, html) => html ? `<p class="muted small">${title}</p><div class="fgrid">${html}</div>` : '';
   const hidden = group(tl('Themen'), chips(H.topics, 'topics', t => TOPIC_LABEL[t] || t)) + group(tl('Anbieter'), chips(H.providers, 'providers')) + group(tl('Reihen'), chips(H.series, 'series', x => x.t));
   const liked = group(tl('Themen'), chips(L.topics, 'ltopics', t => TOPIC_LABEL[t] || t)) + group(tl('Anbieter'), chips(L.providers, 'lproviders'));
-  return `${head(tl('Termine-Einstellungen'), tl('Für die Ansicht „Für euch“'))}
-    <div class="sec"><h4>${tl('Standard-Ansicht')}</h4><div class="segs">${[['fuer', tl('Für euch')], ['alle', tl('Alle')]].map(([id, l]) => `<button type="button" class="${mode === id ? 'on' : ''}" data-evdefmode="${id}" aria-pressed="${mode === id}">${l}</button>`).join('')}</div></div>
+  return `${head(tl('Für wen und wo'))}
+    <div class="sec"><div class="segs">${[['fuer', tl('Für euch')], ['alle', tl('Alle')]].map(([id, l]) => `<button type="button" class="${mode === id ? 'on' : ''}" data-evdefmode="${id}" aria-pressed="${mode === id}">${l}</button>`).join('')}</div></div>
     <div class="sec"><h4>${tl('Wo')}</h4>${evPlaceHtml(false)}
       ${guest && s.home ? `<p class="text">${esc(tl('Zuhause: {name}', { name: s.home.label }))} <button type="button" class="linkbtn" data-evhomex="1">${tl('Entfernen')}</button></p><p class="note">${tl('Nur auf diesem Gerät gespeichert.')}</p>` : ''}</div>
     <div class="sec"><h4>${tl('Alter')}</h4><p class="text">${kids.length ? esc(kids.map(k => `${k.name}, ${ageText(k)}`).join(' · ')) : store.profile.expecting ? tl('Ihr erwartet ein Kind.') : tl('Noch keine Kinder eingetragen.')}</p>
       <label class="tgl"><span><b>${tl('Nur passende Termine')}</b><small>${tl('Ohne Altersangabe: eingeklappt am Ende der Liste')}</small></span><input type="checkbox" role="switch" data-evonlyfit="1"${s.onlyFit ? ' checked' : ''}></label>
       <button type="button" class="linkbtn" data-tab="me" style="margin-top:8px">${tl('Kinder im Wir eintragen oder ändern')}</button></div>
-    <div class="sec"><h4>${tl('Ausgeblendet')}</h4>${hidden || `<p class="muted text">${tl('Nichts ausgeblendet. Über „…“ bei einem Termin kannst du Reihen, Anbieter oder Themen ausblenden.')}</p>`}</div>
+    <div class="sec"><h4>${tl('Ausgeblendet')}</h4>${hidden || `<p class="muted text">${tl('Nichts ausgeblendet. Über „Mehr“ auf der Seite eines Termins kannst du Reihen, Anbieter oder Themen ausblenden.')}</p>`}</div>
     <div class="sec"><h4>${tl('Mehr wie das')}</h4>${liked || `<p class="muted text">${tl('Noch nichts gewählt.')}</p>`}</div>
     <button type="button" class="btn" data-evprefsreset="1" style="margin-top:12px">${tl('Alles zurücksetzen')}</button>
-    <p class="note">${guest ? tl('Gespeichert auf diesem Gerät. Niemand sonst sieht das.') : tl('Gespeichert auf diesem Gerät und in deinem Konto. Niemand sonst sieht das.')}</p>`;
+    <p class="note">${guest ? tl('Gespeichert auf diesem Gerät. Niemand sonst sieht das.') : tl('Gespeichert auf diesem Gerät und in deinem Konto. Niemand sonst sieht das.')}</p>
+    <div class="sticky-bar"><button type="button" class="btn big primary" data-evshow="1">${(n => tl('{n} {unit} zeigen', { n: nf.format(n), unit: unitOf(n) }))(evResults().length)}</button></div>`;
 }
 
 // ---------- the filter sheet ----------
@@ -3017,7 +3042,7 @@ function refreshDistrictList() { const l = $('#dlist'); if (l) l.innerHTML = dis
 
 function evShow() { while (stack.length > 1 && !['events'].includes(view().type)) stack.pop(); EV.limit = 60; renderPanel(); setSize('full'); }
 function evReset() {
-  EV.when = '7'; EV.from = ''; EV.to = ''; EV.days.clear(); EV.f.clear(); EV.topics.clear(); EV.fmt.clear(); EV.reg = ''; EV.today = false;
+  EV.when = '30'; EV.start = ''; EV.from = ''; EV.to = ''; EV.days.clear(); EV.f.clear(); EV.topics.clear(); EV.fmt.clear(); EV.reg = ''; EV.today = false;
   Object.assign(EV.place, { mode: 'all', gps: null }); EV.place.districts.clear(); store.ev.placeSet = false;
   saveEv(); EVB.clear(); renderPanel();
 }
@@ -3242,10 +3267,10 @@ function ferienCard(within, forAll = false) {
   const when = b.running ? `${tl('Noch bis')} ${fmtD(b.to)}` : b.days === 1 ? tl('Ab morgen') : `${tl('In')} ${b.days} ${tl('Tagen, ab')} ${fmtD(b.from)}`;
   return `<button type="button" class="askcard ferien" data-open="ferien"><div><b>${esc(b.name)}: ${esc(when)}</b><span>${kidNames().length ? tl('Ideen für ') + esc(familyAges().filter(k => k.months >= 0).map(k => k.name).join(', ')) : tl('Ideen für die freien Tage')}</span></div>${svg('star')}</button>`;
 }
-const SEASON_IDEAS = m => m >= 5 && m <= 7 ? [[tl('Baden und Wasser'), ['entdecken', 'baden'], ['spielen', 'wasserspiel']], [tl('Toben und Bauen'), ['spielen', 'abenteuer']], [tl('Tiere und Natur'), ['entdecken', 'tiere']], [tl('Falls es regnet'), ['spielen', 'indoorspielplatz'], ['entdecken', 'museum']]]
-  : m >= 8 && m <= 10 ? [[tl('Wenn es nass und kalt wird'), ['spielen', 'indoorspielplatz'], ['spielen', 'spielhaus']], [tl('Museen und Kultur'), ['entdecken', 'museum'], ['entdecken', 'theater']], [tl('Tiere und Natur'), ['entdecken', 'tiere']], [tl('Toben und Bauen'), ['spielen', 'abenteuer']]]
-  : m === 11 || m <= 1 ? [[tl('Drinnen toben'), ['spielen', 'indoorspielplatz'], ['spielen', 'spielhaus'], ['spielen', 'klettern']], [tl('Museen und Kultur'), ['entdecken', 'museum'], ['entdecken', 'theater']], [tl('Eislaufen'), ['spielen', 'eislaufen']], [tl('Tiere'), ['entdecken', 'tiere']]]
-  : [[tl('Toben und Bauen'), ['spielen', 'abenteuer']], [tl('Tiere und Natur'), ['entdecken', 'tiere']], [tl('Museen und Kultur'), ['entdecken', 'museum']], [tl('Falls es regnet'), ['spielen', 'indoorspielplatz']]];
+const SEASON_IDEAS = m => m >= 5 && m <= 7 ? [[tl('Baden und Wasser'), ['entdecken', 'baden'], ['spielen', 'wasserspiel']], [tl('Toben und Bauen'), ['spielen', 'abenteuer']], [tl('Tiere und Natur'), ['entdecken', 'tiere']], [tl('Falls es regnet'), ['spielen', 'indoorspielplatz'], ['kultur', 'museum']]]
+  : m >= 8 && m <= 10 ? [[tl('Wenn es nass und kalt wird'), ['spielen', 'indoorspielplatz'], ['spielen', 'spielhaus']], [tl('Museen und Kultur'), ['kultur', 'museum'], ['kultur', 'theater']], [tl('Tiere und Natur'), ['entdecken', 'tiere']], [tl('Toben und Bauen'), ['spielen', 'abenteuer']]]
+  : m === 11 || m <= 1 ? [[tl('Drinnen toben'), ['spielen', 'indoorspielplatz'], ['spielen', 'spielhaus'], ['spielen', 'klettern']], [tl('Museen und Kultur'), ['kultur', 'museum'], ['kultur', 'theater']], [tl('Eislaufen'), ['spielen', 'eislaufen']], [tl('Tiere'), ['entdecken', 'tiere']]]
+  : [[tl('Toben und Bauen'), ['spielen', 'abenteuer']], [tl('Tiere und Natur'), ['entdecken', 'tiere']], [tl('Museen und Kultur'), ['kultur', 'museum']], [tl('Falls es regnet'), ['spielen', 'indoorspielplatz']]];
 // Nearby ideas for a list of [group, tag] pairs: fits the children's ages, Djuu-Tipps first.
 function ideaPlaces(pairs, kids) {
   const o = origin(), young = kids.length && kids.every(k => k.months < 72);
@@ -3707,16 +3732,18 @@ document.addEventListener('click', async e => {
   else if (ds.evtodaycard) {
     // the map card: the same view it counted (today, Für euch)
     const c = todayCounts();
-    Object.assign(EV, c.ev ? { mode: 'fuer', page: 'einmalig', when: 'heute', q: '', today: false } : { mode: 'fuer', page: 'wiederkehrend', q: '', today: true });
+    Object.assign(EV, c.ev ? { mode: 'fuer', page: 'einmalig', when: 'heute', start: '', q: '', today: false } : { mode: 'fuer', page: 'wiederkehrend', q: '', today: true });
     EV.limit = 60; stack = [{ type: 'list' }]; go({ type: 'events' }, 'full'); setTab('events');
   }
   else if (ds.evsearch != null) {
     // from Suchen: the same words in Termine, on the page with more hits, every offer (not only "Für euch")
     const q = ds.evsearch, found = searchOffers(q), nT = found.filter(([, o]) => o.kind === 'termin').length;
-    Object.assign(EV, { q, page: nT * 2 >= found.length ? 'einmalig' : 'wiederkehrend', mode: 'alle', when: '30', today: false, limit: 60 });
+    Object.assign(EV, { q, page: nT * 2 >= found.length ? 'einmalig' : 'wiederkehrend', mode: 'alle', when: '30', start: '', sopen: !!q, today: false, limit: 60 });
     stack = [{ type: 'list' }]; go({ type: 'events' }, 'full'); setTab('events');
   }
-  else if (ds.evwhen) { EV.when = EV.when === ds.evwhen ? '7' : ds.evwhen; if (EV.when === 'datum' && !EV.from) EV.from = ymd(today0()); EV.limit = 60; renderPanel(); }
+  else if (ds.evstart) { EV.start = ds.evstart === EV.start ? '' : ds.evstart; EV.when = '30'; EV.limit = 60; renderPanel(); $('#panelBody').scrollTop = 0; }
+  else if (ds.evq) { EV.sopen = !EV.sopen; if (!EV.sopen) EV.q = ''; EV.limit = 60; renderPanel(); if (EV.sopen) $('#evQ')?.focus(); }
+  else if (ds.evwhen) { EV.start = ''; EV.when = EV.when === ds.evwhen ? '30' : ds.evwhen; if (EV.when === 'datum' && !EV.from) EV.from = ymd(today0()); EV.limit = 60; renderPanel(); }
   else if (ds.evday) { toggle(EV.days, +ds.evday); saveEv(); renderPanel(); }
   else if (ds.evf) { toggle(EV.f, ds.evf); EV.limit = 60; if (EV_TIME_KEYS.includes(ds.evf)) saveEv(); renderPanel(); }
   else if (ds.evtopic) { toggle(EV.topics, ds.evtopic); EV.limit = 60; renderPanel(); }
@@ -3986,7 +4013,7 @@ async function reloadLive() {
   if (Date.now() - liveAt < 60000 || !places.length) return;
   liveAt = Date.now();
   if (!await loadLive()) return;
-  const live = [...state.filters].some(f => ATTR[f]?.live) || ['gesundheit', 'mobil'].some(g => state.groups.has(g));
+  const live = [...state.filters].some(f => ATTR[f]?.live) || ['gesundheit', 'mobil', 'laeden'].some(g => state.groups.has(g));
   if (live) refresh(); else { for (const p of last.match) if (p.marker && (p.lift || p.duty)) markerFor(p, false, offerGroup()); }
   if (['detail', 'sos', 'card'].includes(view().type)) renderPanel();
 }

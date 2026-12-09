@@ -36,6 +36,7 @@ function foldsHtml() {
 const AGE_ID = a => !a ? null : a[1] <= 36 ? 'age_0' : a[0] >= 72 ? 'age_6' : 'age_3';
 function applyAsk(u) {
   const pr = u.preset && PRESETS.find(x => x.id === u.preset);
+  if (u.group && u.tags.length && !u.tags.some(t => (TAGS[u.group] || []).some(x => x.id === t || x.of?.includes(t)))) u.group = groupOfTag(u.tags[0]) || u.group;
   state.groups = new Set(pr ? pr.groups : u.group ? [u.group] : []); state.tags = new Set(pr ? pr.tags || [] : u.group ? u.tags : []); state.cats = new Set(pr ? pr.cats || [] : []);
   state.filters = new Set(u.filters.concat(u.age ? [AGE_ID(u.age)] : [])); state.io = u.io || (pr && pr.io) || null;
   ASK.applied = [...state.filters];
@@ -120,8 +121,8 @@ const LOCAL_RULES = [
   [/kletter\w*|boulder\w*|climbing/, { group: 'spielen', tags: ['klettern'] }], [/trampolin\w*/, { group: 'spielen', tags: ['trampolin'] }],
   [/kindercafe\w*|spielcafe\w*|familiencafe\w*|(kids|family|childrens?) ?cafes?\b/, { group: 'gastro', tags: ['kindercafe'] }],
   [/\bcafe\w*|kaffee\w*|coffee/, { group: 'gastro', tags: ['cafe'] }], [/restaurant\w*|essen gehen|mittagessen|\blunch\b|\bdinner\b/, { group: 'gastro', tags: ['restaurant'] }], [/\beis(diele|cafe)?\b|ice ?cream/, { group: 'gastro', tags: ['eis'] }],
-  [/museum|museen|museums/, { group: 'entdecken', tags: ['museum'] }], [/\bzoo\b|tierpark\w*|bauernhof\w*|\btiere\b|\banimals?\b|\bfarm\b|petting/, { group: 'entdecken', tags: ['tiere'] }], [/\bpark\b|\bparks\b|\bnatur\b|\bnature\b|\bwald\b|\bforest\b|\bwoods\b/, { group: 'entdecken', tags: ['natur'] }],
-  [/schwimmbad\w*|\bbaden\b|freibad\w*|hallenbad\w*|swimming pool|\bpools?\b|\blido\b/, { group: 'entdecken', tags: ['baden'] }], [/buecherhalle\w*|bibliothek\w*|librar(y|ies)/, { group: 'entdecken', tags: ['buecherei'] }], [/theater\w*|\bkino\w*|theatre\w*|cinema\w*/, { group: 'entdecken', tags: ['theater'] }],
+  [/museum|museen|museums/, { group: 'kultur', tags: ['museum'] }], [/\bzoo\b|tierpark\w*|bauernhof\w*|\btiere\b|\banimals?\b|\bfarm\b|petting/, { group: 'entdecken', tags: ['tiere'] }], [/\bpark\b|\bparks\b|\bnatur\b|\bnature\b|\bwald\b|\bforest\b|\bwoods\b/, { group: 'entdecken', tags: ['natur'] }],
+  [/schwimmbad\w*|\bbaden\b|freibad\w*|hallenbad\w*|swimming pool|\bpools?\b|\blido\b/, { group: 'entdecken', tags: ['baden'] }], [/buecherhalle\w*|bibliothek\w*|librar(y|ies)/, { group: 'kultur', tags: ['buecherei'] }], [/theater\w*|\bkino\w*|theatre\w*|cinema\w*/, { group: 'kultur', tags: ['theater'] }],
   [/wickel\w*|changing (table|room|station)|baby ?chang\w*/, { group: 'sanitaer', tags: ['wickeln'] }], [/toilette\w*|\bwc\b|\bklo\b|toilets?\b|restrooms?|bathrooms?|\bloo\b/, { group: 'sanitaer', tags: ['wc'] }], [/still(en|raum)\b|breast ?feed\w*|nursing room/, { group: 'sanitaer', tags: ['stillen'] }],
   [/apotheke\w*|pharmac(y|ies)|chemists?\b/, { group: 'gesundheit', tags: ['apotheke'] }], [/kinderarzt\w*|kinderaerzt\w*|paediatrician\w*|pediatrician\w*|\bdoctors?\b/, { group: 'gesundheit', tags: ['kinderarzt'] }], [/hebamme\w*|midwi(fe|ves)/, { group: 'gesundheit', tags: ['hebamme'] }],
   [/drogerie\w*|windeln|nappies|diapers?|drugstores?/, { group: 'laeden', tags: ['drogerie'] }], [/supermarkt\w*|supermarkets?|groceries/, { group: 'laeden', tags: ['supermarkt'] }], [/spielzeug\w*|\btoys?\b|toy ?shops?/, { group: 'laeden', tags: ['spielzeug'] }],
@@ -252,7 +253,7 @@ function askTermine(q) {
   return ev;
 }
 function openTermine(ev) {
-  Object.assign(EV, { page: ev.page, mode: 'alle', when: ev.page === 'einmalig' ? ev.when || '30' : '7', from: '', to: '', q: ev.q, today: ev.page === 'wiederkehrend' && ev.when === 'heute', limit: 60 });
+  Object.assign(EV, { page: ev.page, mode: 'alle', when: ev.page === 'einmalig' && ev.when !== '7' ? ev.when || '30' : '30', start: '', sopen: !!ev.q, from: '', to: '', q: ev.q, today: ev.page === 'wiederkehrend' && ev.when === 'heute', limit: 60 });
   EV.topics = new Set(ev.topics); EV.fmt.clear(); EV.reg = '';
   for (const k of ['fit', 'a0', 'a1', 'a3', 'a6', 'a10']) EV.f.delete(k);
   if (ev.age) EV.f.add(ev.age);
