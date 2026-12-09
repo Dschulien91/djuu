@@ -7,7 +7,7 @@
    User input is stored on this device only until the server exists (server-ready shape, see STORE). */
 'use strict'; // i18n-skip
 
-const VERSION = '1.11';
+const VERSION = '1.12';
 // djuu.de/#diag: a small box with what the map is doing and the last errors, to find a fault on a phone (counts only,
 // nothing personal: no names, places or coordinates)
 const DIAG_ERR = [];
@@ -33,7 +33,7 @@ function decorateNotes(root) {
     const id = 'nt' + (++noteSeq);
     n.id = id; n.hidden = true; n.classList.add('tipnote');
     const box = n.closest('.sec, .field, .card, .subcard, details') || n.parentElement;
-    const headEl = (box && [...box.querySelectorAll('h4, label, .wlabel, summary')].find(h => !h.closest('.switchrow, .chip') && (h.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING)))
+    const headEl = (box && [...box.querySelectorAll('h4, label, .wlabel, summary')].find(h => !h.closest('.switchrow, .chip, .savedsec') && (h.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_FOLLOWING)))
       || (n.parentElement === root ? root.querySelector(':scope > .ph h2') : null);
     const btn = `<button type="button" class="infobtn${headEl ? '' : ' solo'}" data-info="${id}" aria-expanded="false" aria-controls="${id}" aria-label="${esc(tl('Mehr Infos'))}">${headEl ? 'i' : esc(tl('Info'))}</button>`;
     if (headEl) { const ex = headEl.querySelector('.infobtn'); if (ex) { ex.dataset.info += ' ' + id; return; } const sub = headEl.querySelector(':scope > .sub'); if (sub) sub.insertAdjacentHTML('beforebegin', btn); else headEl.insertAdjacentHTML('beforeend', btn); }
@@ -90,6 +90,7 @@ const ICON = {
   sparkle: '<path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z"/><path d="M19 15l.8 2.2 2.2.8-2.2.8L19 21l-.8-2.2-2.2-.8 2.2-.8z"/>',
   sliders: '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/>',
   up: '<path d="M6 15l6-6 6 6"/>',
+  sort: '<path d="M8 5v14M4.5 15.5L8 19l3.5-3.5M16 19V5M12.5 8.5L16 5l3.5 3.5"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
   trash: '<path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13"/><path d="M10 11v6M14 11v6"/>',

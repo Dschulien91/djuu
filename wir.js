@@ -528,6 +528,13 @@ function fitView() {
 }
 
 // ---------- Gemerkt: places and events of the Wir, with who saved them ----------
+// v1.12: sorted by choice (kept on this device): places newest first, by category or by distance; events by date or topic
+const SAVED_SORTS = { orte: [['neu', tl('Neueste')], ['art', tl('Kategorie')], ['nah', tl('Entfernung')]], termine: [['datum', tl('Datum')], ['art', tl('Thema')]] };
+// distances count from my position when I am in or around Hamburg, else from the standard Meine Ort; without both there are none
+function savedFrom() {
+  if (state.me && NEAR_HH.contains(state.me)) return { pt: state.me, name: '' };
+  const h = homeOf(); return h ? { pt: [h.lat, h.lon], name: h.name } : null;
+}
 function gemerktView() {
   if (!auth?.family && hasToken()) return `${head(tl('Gemerkt'), '', false)}<div class="locked"><span class="bigic">${svg('heart')}</span><h3>${tl('Zum Merken braucht ihr ein Wir')}</h3>
     <p class="muted">${tl('Leg euer Wir an, dann merkt ihr Orte und Termine gemeinsam und findet sie auf jedem Gerät wieder.')}</p>
@@ -537,27 +544,41 @@ function gemerktView() {
     <button type="button" class="btn big primary wide" data-wir="register">${tl('Konto erstellen')}</button><button type="button" class="btn big wide" data-wir="login">${tl('Anmelden')}</button></div>`;
   if (perm('saved') === 'none') return `${head(tl('Gemerkt'), '', false)}<div class="empty"><b>${tl('Gemerkt teilt die Familie hier.')}</b>${meAdult()?.grp === 'helper' ? tl('Hier sammelt die Familie Orte und Termine. Wenn der Admin es für dich freigibt, siehst du sie auch.') : tl('Der Admin eures Wir kann es für dich freigeben.')}</div>`;
   const ms = members(), who = W.savedWho, by = id => ms.find(m => m.id === id);
-  const placesL = store.favorites.map(id => [byId.get(id), store.favBy[id]]).filter(([p, b]) => p && (!who || b === who));
+  const from = savedFrom(), sorts = SAVED_SORTS[W.savedTab].filter(([k]) => k !== 'nah' || from);
+  const sort = (sorts.find(([k]) => k === store.savedSort?.[W.savedTab]) || sorts[0])[0];
+  const placesL = store.favorites.map(id => [byId.get(id), store.favBy[id]]).filter(([p, b]) => p && (!who || b === who)).reverse();
+  const far = p => dist(from.pt, [p.lat, p.lon]);
+  if (W.savedTab === 'orte' && sort === 'nah') placesL.sort((a, b) => far(a[0]) - far(b[0]));
   const nextOf = o => (typeof nextAfterNow === 'function' ? nextAfterNow(o) : nextDate(o)); // a session that is over today moves on
   const noDate = o => (typeof undated === 'function' && undated(o) ? 1 : 0); // only the provider's schedule text, no computed date
   const offers = store.savedOffers.filter(s => !who || s.by === who).map(s => [OFFER_BY_ID.get(s.id), s]).map(([o, s]) => [o && nextOf(o), o, s]).filter(([d]) => d)
     .sort((a, b) => noDate(a[1]) - noDate(b[1]) || a[0] - b[0] || timeKey(a[1]) - timeKey(b[1])); // offers without known dates come last
   const savers = [...new Set(store.savedOffers.map(s => s.by).concat(Object.values(store.favBy)))].map(by).filter(Boolean);
   const tabs = `<div class="segs" role="tablist">${[['orte', tl('Orte')], ['termine', tl('Termine')]].map(([k, l]) => `<button type="button" role="tab" aria-selected="${W.savedTab === k}" class="${W.savedTab === k ? 'on' : ''}" data-savedtab="${k}">${l}</button>`).join('')}</div>`;
-  const whoRow = savers.length > 1 ? `<div class="fgrid">${[['', tl('Alle')]].concat(savers.map(m => [m.id, m.name])).map(([id, l]) => `<button type="button" class="chip${who === id ? ' on' : ''}" data-savedwho="${id}">${who === id ? svg('check') : ''}${esc(l)}</button>`).join('')}</div>` : '';
+  const total = W.savedTab === 'orte' ? store.favorites.filter(id => byId.has(id)).length : store.savedOffers.filter(s => { const o = OFFER_BY_ID.get(s.id); return o && nextOf(o); }).length;
+  const sortSel = total > 1 ? `<span class="sortsel">${svg('sort')}<select data-savedsort="${W.savedTab}" aria-label="${tl('Sortieren')}">${sorts.map(([k, l]) => `<option value="${k}"${k === sort ? ' selected' : ''}>${l}</option>`).join('')}</select></span>` : '';
+  const whoChips = savers.length > 1 ? `<div class="fgrid">${[['', tl('Alle')]].concat(savers.map(m => [m.id, m.name])).map(([id, l]) => `<button type="button" class="chip${who === id ? ' on' : ''}" data-savedwho="${id}">${who === id ? svg('check') : ''}${esc(l)}</button>`).join('')}</div>` : '';
+  const whoRow = whoChips || sortSel ? `<div class="savedtools">${whoChips}${sortSel}</div>` : '';
   const mark = id => { const m = by(id); return m ? avatarHtml(m, 'xs') : ''; };
   const ro = perm('saved') === 'view';
-  const o0 = origin();
+  // one list, or one per category or topic (in the order given) with its name above
+  const lists = (rows, html, of, order) => {
+    if (sort !== 'art') return `<ol class="savedlist">${rows.map(html).join('')}</ol>`;
+    const groups = new Map();
+    for (const r of rows) { const g = of(r); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(r); }
+    return [...groups].sort((a, b) => (order ? order.indexOf(a[0]) - order.indexOf(b[0]) : 0)).map(([g, rs]) => `<div class="sec savedsec"><h4>${esc(g)}</h4><ol class="savedlist">${rs.map(html).join('')}</ol></div>`).join('');
+  };
+  const km = p => from && (!from.name || sort === 'nah') ? ' · ' + fmtDist(far(p)).replace(' ', ' ') + (from.name ? ' ' + tl('ab {name}', { name: from.name }) : '') : '';
   let body;
   if (W.savedTab === 'orte') {
-    body = placesL.length ? `<ol class="savedlist">${placesL.map(([p, b]) => `<li class="savedcard"><button type="button" class="savedmain" data-detail="${p.id}"><span class="navic">${svg('pin')}</span><span class="navtx"><b>${esc(p.name)}</b><small>${esc([placeKind(p), p.district].filter(Boolean).join(' · '))}${o0 ? ' · ' + fmtDist(dist(o0, [p.lat, p.lon])) : ''}</small></span></button>
-        <span class="savedside">${ro ? svg('heart') : `<button type="button" class="hearton" data-fav="${p.id}" aria-label="${tl('Nicht mehr merken')}">${svg('heart')}</button>`}${mark(b)}</span></li>`).join('')}</ol>`
+    body = placesL.length ? lists(placesL, ([p, b]) => `<li class="savedcard"><button type="button" class="savedmain" data-detail="${p.id}">${markedBadge(p)}<span class="navtx"><b>${esc(p.name)}</b><small>${esc([placeKind(p), p.district].filter(Boolean).join(' · ') + km(p))}</small>${starsRow(p)}</span></button>
+        <span class="savedside">${mark(b)}${ro ? svg('heart') : `<button type="button" class="hearton" data-fav="${p.id}" aria-label="${tl('Nicht mehr merken')}">${svg('heart')}</button>`}</span></li>`, ([p]) => groupOf(p).label, GROUPS.map(g => g.label))
       : `<div class="empty"><b>${tl('Noch keine Orte gemerkt.')}</b>${tl('Tippe bei einem Ort auf das Herz. Gemerkte Orte siehst du auch auf der Karte.')}</div>`;
   } else {
-    body = offers.length ? `<ol class="savedlist">${offers.map(([d, o, s]) => `<li class="savedcard ev" style="--c:${by(s.by)?.color || 'transparent'}"><button type="button" class="savedmain" data-offer="${esc(o.id)}">${noDate(o) ? `<span class="datebox">${svg('repeat')}</span>` : `<span class="datebox"><b>${d.getDate()}</b><small>${esc(d.toLocaleDateString(LOCALE, { month: 'short' }))}</small></span>`}<span class="navtx"><b>${esc(titleOf(o))}</b><small>${esc([noDate(o) ? '' : fmtDay(d), o.time_from && o.time_from + tl(' Uhr'), o.venue].filter(Boolean).join(' · '))}</small></span></button>
-        <span class="savedside">${ro ? svg('heart') : `<button type="button" class="hearton" data-saveoffer="${esc(o.id)}" aria-label="${tl('Nicht mehr merken')}">${svg('heart')}</button>`}${mark(s.by)}</span>
+    body = offers.length ? lists(offers, ([d, o, s]) => `<li class="savedcard ev" style="--c:${by(s.by)?.color || 'transparent'}"><button type="button" class="savedmain" data-offer="${esc(o.id)}">${noDate(o) ? `<span class="datebox">${svg('repeat')}</span>` : `<span class="datebox"><b>${d.getDate()}</b><small>${esc(d.toLocaleDateString(LOCALE, { month: 'short' }))}</small></span>`}<span class="navtx"><b>${esc(titleOf(o))}</b><small>${esc([noDate(o) ? '' : fmtDay(d), o.time_from && o.time_from + tl(' Uhr'), o.venue].filter(Boolean).join(' · '))}</small></span></button>
+        <span class="savedside">${mark(s.by)}${ro ? svg('heart') : `<button type="button" class="hearton" data-saveoffer="${esc(o.id)}" aria-label="${tl('Nicht mehr merken')}">${svg('heart')}</button>`}</span>
         <div class="savedacts"><button type="button" class="chip" data-ics="${esc(o.id)}">${svg('cal')}${tl('Zum Kalender')}</button><button type="button" class="chip${W.remind === o.id ? ' on' : ''}" data-remind="${esc(o.id)}">${svg('bell')}${tl('Erinnerung')}</button></div>
-        ${W.remind === o.id ? `<div class="savedacts"><span class="muted">${tl('Erinnern:')}</span><button type="button" class="chip" data-remindat="${esc(o.id)}|P1D">${tl('1 Tag vorher')}</button><button type="button" class="chip" data-remindat="${esc(o.id)}|PT1H">${tl('1 Stunde vorher')}</button></div>` : ''}</li>`).join('')}</ol>
+        ${W.remind === o.id ? `<div class="savedacts"><span class="muted">${tl('Erinnern:')}</span><button type="button" class="chip" data-remindat="${esc(o.id)}|P1D">${tl('1 Tag vorher')}</button><button type="button" class="chip" data-remindat="${esc(o.id)}|PT1H">${tl('1 Stunde vorher')}</button></div>` : ''}</li>`, ([, o]) => TOPIC_LABEL[o.topic] || tl('Angebot')) + `
         <p class="note">${tl('„Erinnerung“ trägt den Termin mit Wecker in deinen Handy-Kalender ein. Vergangene Termine verschwinden von selbst.')}</p>`
       : `<div class="empty"><b>${tl('Keine kommenden Termine gemerkt.')}</b>${tl('Tippe bei Terminen auf das Herz, dann sammeln sie sich hier.')}</div>`;
   }
@@ -1433,6 +1454,7 @@ document.addEventListener('input', e => {
 });
 document.addEventListener('change', e => {
   const el = e.target, d = el.dataset;
+  if (d.savedsort) { store.savedSort = { ...store.savedSort, [d.savedsort]: el.value }; save(); renderPanel(); return; }
   if (d.onbrole) { ensureMe().role = el.value; save(); return; }
   if (d.addrole) { W.add.role = el.value; return; }
   if (d.prole) { const a = adultById(view().id); if (a) { a.role = el.value; save(); } return; }

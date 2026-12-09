@@ -136,7 +136,7 @@ const SPECS = {
   saved_places: {
     local: () => store.favorites.map(id => ({ id })), key: x => x.id,
     payload: x => ({ place_id: x.id, saved_by: memberRef(store.favBy?.[x.id]) }),
-    setAll(rs) { store.favorites = rs.map(r => r.place_id); store.favBy = Object.fromEntries(rs.map(r => [r.place_id, r.saved_by])); },
+    setAll(rs) { rs = [...rs].sort((a, b) => when(a.created) - when(b.created)); store.favorites = rs.map(r => r.place_id); store.favBy = Object.fromEntries(rs.map(r => [r.place_id, r.saved_by])); },
     recordKey: r => r.place_id,
   },
   // Meine Orte: my own places (private or shared with the Wir) plus the places others shared; only my own ones go up

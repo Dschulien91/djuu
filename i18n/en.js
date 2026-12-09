@@ -837,7 +837,7 @@ window.DJUU_I18N.en = {
   'Neuer Termin für „{what}“{when}': 'New dates for “{what}”{when}',
   'ab {date}': 'from {date}',
   '{name} zuklappen': 'Collapse {name}',
-  '{name} in Suchen ändern': 'Change {name} in Search', 'Kategorien': 'Categories', '{name} ändern': 'Change {name}',
+  '{name} in Suchen ändern': 'Change {name} in Search', 'Kategorien': 'Categories', 'Neueste': 'Newest', 'Entfernung': 'Distance', 'Sortieren': 'Sort', 'ab {name}': 'from {name}', '{name} ändern': 'Change {name}',
   '{n} weitere Unterkategorien': '{n} more subcategories',
   'um': 'around',
   'dich': 'you',
